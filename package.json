@@ -1,0 +1,20 @@
+{
+  "name": "tabletop-manager-project",
+  "version": "1.0.0",
+  "description": "Comp 490 - Senior Project",
+  "homepage": "https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project#readme",
+  "bugs": {
+    "url": "https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  }
+}
