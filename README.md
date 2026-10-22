@@ -2,10 +2,6 @@
 
 Comp 490 - Senior Project
 
- Bryan  - DM Approval
- 
- 
- 
- 
- 
- Edan - Combat Simulator
+- Bryan  - DM Approval
+- Edan - Combat Simulator
+- Adam - Entity input statblocks, yaml parsing
