@@ -28,5 +28,6 @@ Collaborators:
 - Edan - Combat Simulator
 - Adam - Entity input statblocks, yaml parsing
 - Pako - DM Approval + Combat Simulator
+- James - combat action inputs, parsing
 
 First CORE item - Combat Manager
