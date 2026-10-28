@@ -1,0 +1,24 @@
+id: player1
+name: Drothgar The Great
+maxHp: 22
+armorClass: 8
+speed: 30
+abilities:
+  strength: 14
+  dexterity: 10
+  constitution: 14
+  intelligence: 10
+  wisdom: 8
+  charisma: 8
+
+baseAttack:
+  name: Fists of Fury
+  attackRoll: "1d20+1"
+  damageRoll: "1d4"
+
+weapon:
+  name: Warhammer
+  attack:
+    name: Bash # probably extraneous
+    attackRoll: "1d20+4"
+    damageRoll: "8"

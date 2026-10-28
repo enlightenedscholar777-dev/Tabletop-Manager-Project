@@ -4,6 +4,7 @@ import type { Attack, MobPrototype, Weapon } from "./stats.js";
 
 export class Mob {
     currentHp: number;
+    initative: number | undefined;
     equippedWeapon?: Weapon | undefined;
 
     constructor(

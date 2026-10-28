@@ -7,9 +7,8 @@ import type { MobPrototype } from "./stats.js";
 
 const diceExpressionSchema = z.string().min(1).refine(
     isValidDice,
-    { message: 'Invalid dice expression; expected something like "1d20+1"' },
+    { message: 'Invalid dice expression; expected something like "2" or "1d20+1"' },
 );
-
 
 const attackSchema = z.strictObject({
     name: z.string().min(1),
