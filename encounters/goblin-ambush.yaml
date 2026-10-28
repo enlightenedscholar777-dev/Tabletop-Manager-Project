@@ -27,34 +27,46 @@ rounds:
         action: attack
         attack: weapon
         target: goblin-1
+        dmDecision: undo
       - combatant: player1
         action: attack
         attack: weapon
         target: goblin-1
+        dmDecision: override
+        dmRoll: 20
+        dmDamage: 6
       - combatant: player1
         action: attack
         attack: weapon
         target: goblin-1
+        dmDecision: approve
       - combatant: goblin-1
         action: attack
         attack: weapon
         target: player1
+        dmDecision: approve
       - combatant: goblin-1
         action: attack
         attack: weapon
-        target: player1
+        target: player2
+        dmDecision: undo
       - combatant: player2
         action: attack
         attack: weapon
         target: goblin-2
+        dmDecision: approve
       - combatant: goblin-2
         action: attack
         attack: weapon
         target: player2
+        dmDecision: approve
       - combatant: goblin-2
         action: attack
         attack: weapon
-        target: player2
+        target: player1
+        dmDecision: override
+        dmRoll: 20
+        dmDamage: 2
 
   - round: 2
     actions:
@@ -62,34 +74,44 @@ rounds:
         action: attack
         attack: weapon
         target: goblin-2
+        dmDecision: approve
       - combatant: player1
         action: attack
         attack: weapon
         target: goblin-2
+        dmDecision: approve
       - combatant: player1
         action: attack
         attack: weapon
-        target: goblin-2
+        target: goblin-1
+        dmDecision: approve
       - combatant: goblin-1
         action: attack
         attack: weapon
         target: player1
+        dmDecision: approve
       - combatant: goblin-1
         action: attack
         attack: weapon
         target: player1
+        dmDecision: approve
       - combatant: player2
         action: attack
         attack: weapon
         target: goblin-2
+        dmDecision: approve
+      - combatant: goblin-2
+        action: attack
+        attack: weapon
+        target: player1
+        dmDecision: undo
       - combatant: goblin-2
         action: attack
         attack: weapon
         target: player2
-      - combatant: goblin-2
-        action: attack
-        attack: weapon
-        target: player2
+        dmDecision: override
+        dmRoll: 1
+        dmDamage: 1
 
   - round: 3
     actions:
@@ -97,31 +119,43 @@ rounds:
         action: attack
         attack: weapon
         target: goblin-1
+        dmDecision: approve
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-2
+        dmDecision: approve
       - combatant: player1
         action: attack
         attack: weapon
         target: goblin-1
-      - combatant: player1
-        action: attack
-        attack: weapon
-        target: goblin-1
+        dmDecision: override
+        dmRoll: 20
+        dmDamage: 10
       - combatant: goblin-1
         action: attack
         attack: weapon
         target: player1
+        dmDecision: approve
       - combatant: goblin-1
         action: attack
         attack: weapon
         target: player1
+        dmDecision: approve
       - combatant: player2
         action: attack
         attack: weapon
-        target: goblin-1
+        target: goblin-2
+        dmDecision: override
+        dmRoll: 20
+        dmDamage: 10
       - combatant: goblin-2
         action: attack
         attack: weapon
         target: player2
+        dmDecision: approve
       - combatant: goblin-2
         action: attack
         attack: weapon
         target: player2
+        dmDecision: approve
