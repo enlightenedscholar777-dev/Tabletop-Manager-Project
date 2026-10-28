@@ -165,6 +165,24 @@ export function undo(): ApprovalResult {
 
 export const Undo = undo;
 
+function printDecisionOutcome(
+  decision: "APPROVED" | "OVERRIDDEN",
+  attack: PendingAttack,
+  print: Printer,
+  original?: PendingAttack,
+): void {
+  const lines = [`DM ${decision}: ${attack.attackerName} attacks ${attack.targetName}`];
+  if (original) {
+    lines.push(`  Attack roll: ${original.roll} -> ${attack.roll} vs Armor Class ${attack.targetArmorClass}`);
+    lines.push(`  Damage if hit: ${original.damage} -> ${attack.damage}`);
+  } else {
+    lines.push(`  Attack roll: ${attack.roll} vs Armor Class ${attack.targetArmorClass}`);
+  }
+  lines.push(`  Final result: ${attack.hit ? "Hit" : "Miss"}`);
+  lines.push(`  Final damage: ${attack.hit ? attack.damage : 0}`);
+  print(lines.join("\n"));
+}
+
 // main method that handles the dm approval process
 export async function runDmApproval(
   pending: PendingAttack,
@@ -188,13 +206,17 @@ export async function runDmApproval(
     // approve / undo / override / repeat
     switch (decision.type) {
       case "approve":
+        printDecisionOutcome("APPROVED", preview, print);
         return { status: "approved", attack: { ...preview } };
 
-      case "override":
+      case "override": {
+        const attack = applyOverride(preview, decision.roll, decision.damage);
+        printDecisionOutcome("OVERRIDDEN", attack, print, preview);
         return {
           status: "approved",
-          attack: applyOverride(preview, decision.roll, decision.damage),
+          attack,
         };
+      }
 
       case "undo":
         return undo();
