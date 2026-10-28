@@ -1,0 +1,28 @@
+# Very much an example entity
+
+id: player2
+name: Ymara The Magnificent
+maxHp: 16
+armorClass: 10
+speed: 40
+actionsPerTurn: 2
+
+abilities:
+  strength: 8
+  dexterity: 14
+  constitution: 8
+  intelligence: 15
+  wisdom: 14
+  charisma: 10
+
+baseAttack:
+  name: Claws
+  attackRoll: "1d20+1"
+  damageRoll: "1d6"
+
+weapon:
+  name: Dagger
+  attack:
+    name: Stab # probably extraneous
+    attackRoll: "1d20+4"
+    damageRoll: "6"

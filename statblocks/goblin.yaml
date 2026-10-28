@@ -8,6 +8,7 @@ name: goblin
 maxHp: 7
 armorClass: 15
 speed: 30
+
 abilities:
   strength: 8
   dexterity: 14
@@ -26,4 +27,4 @@ weapon:
   attack:
     name: Slash # probably extraneous
     attackRoll: "1d20+4"
-    damageRoll: "1d6+2"
+    damageRoll: "6"

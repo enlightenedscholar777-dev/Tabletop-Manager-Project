@@ -11,6 +11,7 @@ async function main(): Promise<void> {
     const prototype =
         await loadMobPrototype("./statblocks/goblin.yaml");
 
+    // to load a player just do this again with a different file path
 
     // ID, team (for this specific simulation), the aformentioned prototype, and how 2 roll a die
     // probably don't need that last part here but its whatever we can change it later
@@ -21,6 +22,8 @@ async function main(): Promise<void> {
     const goblin2 =
         new Mob("goblin-2", "enemies", prototype, rollDice);
 
+
+    // Initialize initiative for whoever you want here
 
     // This just returns the raw attack roll. You'll want to add the ability 
     // modifier + proficiency bonus on top, as relevant.

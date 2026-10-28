@@ -7,9 +7,8 @@ import type { MobPrototype } from "./stats.js";
 
 const diceExpressionSchema = z.string().min(1).refine(
     isValidDice,
-    { message: 'Invalid dice expression; expected something like "1d20+1"' },
+    { message: 'Invalid dice expression; expected something like "2" or "1d20+1"' },
 );
-
 
 const attackSchema = z.strictObject({
     name: z.string().min(1),
@@ -33,6 +32,7 @@ export const mobPrototypeSchema: z.ZodType<MobPrototype> =
         maxHp: z.number().int().positive(),
         armorClass: z.number().int().nonnegative(),
         speed: z.number().int().nonnegative(),
+        actionsPerTurn: z.number().int().positive().default(1),
 
         abilities: z.strictObject({
             strength: abilityScore,

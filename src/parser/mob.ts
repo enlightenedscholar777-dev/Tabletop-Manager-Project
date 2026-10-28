@@ -4,6 +4,8 @@ import type { Attack, MobPrototype, Weapon } from "./stats.js";
 
 export class Mob {
     currentHp: number;
+    initiative: number | undefined;
+    remainingActions: number | undefined;
     equippedWeapon?: Weapon | undefined;
 
     constructor(
@@ -13,6 +15,7 @@ export class Mob {
         private readonly roll: DiceRoller,
     ) {
         this.currentHp = prototype.maxHp;
+        this.remainingActions = prototype.actionsPerTurn; // ideally initialized at start of combat
         this.equippedWeapon = prototype.weapon;
     }
 
