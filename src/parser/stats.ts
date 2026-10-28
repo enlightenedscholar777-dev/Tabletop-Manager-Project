@@ -27,6 +27,7 @@ export interface MobPrototype {
     maxHp: number;
     armorClass: number;
     speed: number;
+    actionsPerTurn: number;
 
     abilities: Record<Ability, number>;
     baseAttack: Attack;

@@ -8,6 +8,7 @@ name: goblin
 maxHp: 7
 armorClass: 15
 speed: 30
+
 abilities:
   strength: 8
   dexterity: 14
