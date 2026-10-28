@@ -9,6 +9,7 @@ export type Ability =
 export interface Attack {
     name: string;
     attackRoll: string;
+    damageRoll: string;
 }
 
 export interface Weapon {
@@ -26,5 +27,5 @@ export interface MobPrototype {
 
     abilities: Record<Ability, number>;
     baseAttack: Attack;
-    weapon?: Weapon;
+    weapon?: Weapon | undefined;
 }

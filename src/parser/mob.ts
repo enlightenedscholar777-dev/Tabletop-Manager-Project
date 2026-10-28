@@ -1,9 +1,10 @@
 type DiceRoller = (roll: string) => number;
+
 import type { Attack, MobPrototype, Weapon } from "./stats.js";
 
 export class Mob {
     currentHp: number;
-    equippedWeapon?: Weapon;
+    equippedWeapon?: Weapon | undefined;
 
     constructor(
         readonly instanceId: string,

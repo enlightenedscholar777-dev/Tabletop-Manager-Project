@@ -31,3 +31,11 @@ Collaborators:
 - James - combat action inputs, parsing
 
 First CORE item - Combat Manager
+
+## Development
+This project utilizes NodeJS + NPM. Ideally Node.js 24.22.1 LTS, available at [https://nodejs.org/en/download](https://nodejs.org/en/download).
+
+After cloning the repository, setup is just navigating to its directory and running
+```
+npm ci --include=dev
+```
