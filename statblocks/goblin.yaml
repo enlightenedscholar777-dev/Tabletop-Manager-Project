@@ -1,4 +1,6 @@
 # this structure is mediocre and inextensible and is the fakest entity system ever
+# ideally these should be listed as individual Entities and you can have multiple per file
+# and i'm doing some evilcode with zod I think
 # but it's simple!!!!!!
 
 id: goblin

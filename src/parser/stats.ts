@@ -1,3 +1,6 @@
+// So, as it turns out, Zod can kind of just auto-generate these if we want.
+// I don't know Zod, and it scares me, so I'm not doing that just yet.
+
 export type Ability =
     | "strength"
     | "dexterity"
