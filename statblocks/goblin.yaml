@@ -1,0 +1,29 @@
+# this structure is mediocre and inextensible and is the fakest entity system ever
+# ideally these should be listed as individual Entities and you can have multiple per file
+# and i'm doing some evilcode with zod I think
+# but it's simple!!!!!!
+
+id: goblin
+name: goblin
+maxHp: 7
+armorClass: 15
+speed: 30
+abilities:
+  strength: 8
+  dexterity: 14
+  constitution: 10
+  intelligence: 10
+  wisdom: 8
+  charisma: 8
+
+baseAttack:
+  name: Unarmed Strike
+  attackRoll: "1d20+1"
+  damageRoll: "1d1"
+
+weapon:
+  name: Scimitar
+  attack:
+    name: Slash # probably extraneous
+    attackRoll: "1d20+4"
+    damageRoll: "1d6+2"
