@@ -81,14 +81,11 @@ export async function runYamlCombat(
   for (const round of encounter.rounds) {
     for (const fighter of fighters.values()) fighter.remainingActions = fighter.prototype.actionsPerTurn;
     print(`Round ${round.round}`);
-    let retryFighter: string | undefined;
 
     for (const action of round.actions) {
       const finished = outcome();
       if (finished) return { status: finished, fighters };
-      if (retryFighter !== undefined && action.combatant !== retryFighter) {
-        throw new Error(`Undo requires the next action for ${retryFighter}`);
-      }
+      print("");
       const fighter = fighters.get(action.combatant)!;
       const target = fighters.get(action.target)!;
       if (fighter.currentHp <= 0) {
@@ -120,16 +117,13 @@ export async function runYamlCombat(
       }, print);
 
       if (result.status === "undone") {
-        retryFighter = fighter.instanceId;
-        print(`Result discarded. Read the next action for ${retryFighter}.`);
+        print(`DM UNDO: Result discarded. ${fighter.instanceId} keeps the unused action.`);
         continue;
       }
-      retryFighter = undefined;
       if (result.attack.hit) target.currentHp = Math.max(0, target.currentHp - result.attack.damage);
       fighter.remainingActions = fighter.remainingActions! - 1;
       print(`${target.instanceId}: ${target.currentHp} HP`);
     }
-    if (retryFighter !== undefined) throw new Error(`Round ended before the replacement action for ${retryFighter}`);
     const finished = outcome();
     if (finished) return { status: finished, fighters };
   }
