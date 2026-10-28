@@ -3,6 +3,8 @@ name: Drothgar The Great
 maxHp: 22
 armorClass: 8
 speed: 30
+actionsPerTurn: 3
+
 abilities:
   strength: 14
   dexterity: 10

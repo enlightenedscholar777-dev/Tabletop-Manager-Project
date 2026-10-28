@@ -1,0 +1,127 @@
+encounterId: goblin-ambush-01
+title: Goblin Ambush
+
+# Statblock paths are relative to this encounter file.
+members:
+  - instanceId: player1
+    team: good
+    statblock: ../statblocks/player1.yaml
+
+  - instanceId: player2
+    team: good
+    statblock: ../statblocks/player2.yaml
+
+  - instanceId: goblin-1
+    team: bad
+    statblock: ../statblocks/goblin.yaml
+
+  - instanceId: goblin-2
+    team: bad
+    statblock: ../statblocks/goblin.yaml
+
+# Planned actions; hits and damage depend on the statblock rolls.
+rounds:
+  - round: 1
+    actions:
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-1
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-1
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-1
+      - combatant: goblin-1
+        action: attack
+        attack: weapon
+        target: player1
+      - combatant: goblin-1
+        action: attack
+        attack: weapon
+        target: player1
+      - combatant: player2
+        action: attack
+        attack: weapon
+        target: goblin-2
+      - combatant: goblin-2
+        action: attack
+        attack: weapon
+        target: player2
+      - combatant: goblin-2
+        action: attack
+        attack: weapon
+        target: player2
+
+  - round: 2
+    actions:
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-2
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-2
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-2
+      - combatant: goblin-1
+        action: attack
+        attack: weapon
+        target: player1
+      - combatant: goblin-1
+        action: attack
+        attack: weapon
+        target: player1
+      - combatant: player2
+        action: attack
+        attack: weapon
+        target: goblin-2
+      - combatant: goblin-2
+        action: attack
+        attack: weapon
+        target: player2
+      - combatant: goblin-2
+        action: attack
+        attack: weapon
+        target: player2
+
+  - round: 3
+    actions:
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-1
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-1
+      - combatant: player1
+        action: attack
+        attack: weapon
+        target: goblin-1
+      - combatant: goblin-1
+        action: attack
+        attack: weapon
+        target: player1
+      - combatant: goblin-1
+        action: attack
+        attack: weapon
+        target: player1
+      - combatant: player2
+        action: attack
+        attack: weapon
+        target: goblin-1
+      - combatant: goblin-2
+        action: attack
+        attack: weapon
+        target: player2
+      - combatant: goblin-2
+        action: attack
+        attack: weapon
+        target: player2
