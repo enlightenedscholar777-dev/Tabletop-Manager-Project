@@ -1,0 +1,34 @@
+type DiceRoller = (roll: string) => number;
+import type { Attack, MobPrototype, Weapon } from "./stats.js";
+
+export class Mob {
+    currentHp: number;
+    equippedWeapon?: Weapon;
+
+    constructor(
+        readonly instanceId: string,
+        readonly team: string,
+        readonly prototype: Readonly<MobPrototype>,
+        private readonly roll: DiceRoller,
+    ) {
+        this.currentHp = prototype.maxHp;
+        this.equippedWeapon = prototype.weapon;
+    }
+
+    getAttack(): Attack {
+        return this.equippedWeapon?.attack
+            ?? this.prototype.baseAttack;
+    }
+
+    rollAttack(): number {
+        return this.roll(this.getAttack().attackRoll);
+    }
+
+    rollDamage(): number {
+        return this.roll(this.getAttack().damageRoll);
+    }
+
+    get armorClass(): number {
+        return this.prototype.armorClass;
+    }
+}

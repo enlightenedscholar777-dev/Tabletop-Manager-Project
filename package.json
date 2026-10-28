@@ -16,5 +16,12 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "roll": "^1.3.2"
+  },
+  "devDependencies": {
+    "@types/roll": "^1.2.3",
+    "typescript": "^7.0.2"
   }
 }
