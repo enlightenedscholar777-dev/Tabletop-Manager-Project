@@ -190,7 +190,7 @@ export async function runYamlCombat(
     // Algorithm line 34: print Result (target, attack roll, hit, damage, target status)
     const finalRoll   = result.attack.roll;
     const finalDamage = result.attack.hit ? result.attack.damage : 0;
-    const targetStatus = target.currentHp <= 0 ? "Defeated" : `${target.currentHp} HP remaining`;
+    const targetStatus = target.currentHp <= 0 ? "Defeated" : `${target.currentHp}/${target.prototype.maxHp} HP remaining`;
     print(
       `Result: ${target.instanceId} | Roll: ${finalRoll} | ${result.attack.hit ? "Hit" : "Miss"} | Damage: ${finalDamage} | ${targetStatus}`
     );

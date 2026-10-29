@@ -1,0 +1,155 @@
+
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Combat Simulator — Session Summary</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #1f2328;
+    background: #ffffff;
+    padding: 2rem 1rem;
+  }
+  .page { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.25rem; }
+  .meta { color: #57606a; font-size: 0.85rem; margin-bottom: 2rem; }
+  h2 {
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #57606a;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 0.35rem;
+    margin: 1.75rem 0 0.75rem;
+  }
+  .item { margin-bottom: 1rem; }
+  .item-title { font-weight: 600; margin-bottom: 0.2rem; }
+  .item-title .tag {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    vertical-align: middle;
+    margin-left: 0.4rem;
+    position: relative;
+    top: -1px;
+  }
+  .tag-fix    { background: #dbeafe; color: #1d4ed8; }
+  .tag-data   { background: #dcfce7; color: #15803d; }
+  .tag-engine { background: #ede9fe; color: #6d28d9; }
+  .tag-clean  { background: #f3f4f6; color: #374151; }
+  .item-desc { color: #1f2328; }
+  .item-files { font-size: 0.8rem; color: #57606a; margin-top: 0.2rem; }
+  .item-files code {
+    background: #f7f8fa;
+    border: 1px solid #e5e7eb;
+    border-radius: 3px;
+    padding: 0.05rem 0.3rem;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 0.78rem;
+  }
+  .divider { border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0 0; }
+  footer {
+    text-align: center;
+    font-size: 0.75rem;
+    color: #57606a;
+    padding-top: 1rem;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>Combat Simulator — Session Summary</h1>
+  <p class="meta">Branch: Pako-DM_Approval+CombatSimulator  ·  Stack: TypeScript + Node.js + yaml + zod</p>
+
+  <h2>Bug Fixes</h2>
+
+  <div class="item">
+    <div class="item-title">Mob constructor initialized remainingActions too early <span class="tag tag-fix">Fix</span></div>
+    <div class="item-desc">The constructor was setting <code>remainingActions</code> from the prototype immediately, bypassing the lazy-reset logic in the turn callback. Changed to <code>undefined</code> so the reset fires correctly on the first action of every round.</div>
+    <div class="item-files">Files: <code>src/parser/mob.ts</code></div>
+  </div>
+
+  <div class="item">
+    <div class="item-title">Undo did not keep the fighter's turn <span class="tag tag-fix">Fix</span></div>
+    <div class="item-desc">The old loop called <code>onTurn(fighter)</code> once then always advanced to the next fighter, so an undone action was silently lost. Changed <code>TurnCallback</code> to return <code>"ok" | "undo" | "done"</code> and restructured <code>run()</code> to retry the same fighter on <code>"undo"</code>.</div>
+    <div class="item-files">Files: <code>src/combat.ts</code>, <code>src/yamlCombat.ts</code></div>
+  </div>
+
+  <div class="item">
+    <div class="item-title">Actions per turn not respected <span class="tag tag-fix">Fix</span></div>
+    <div class="item-desc">The old loop advanced to the next fighter after a single callback call, regardless of <code>actionsPerTurn</code>. Replaced with an inner while-loop per fighter that keeps calling the callback until <code>remainingActions</code> reaches zero.</div>
+    <div class="item-files">Files: <code>src/combat.ts</code></div>
+  </div>
+
+  <div class="item">
+    <div class="item-title">Initiative order mismatched YAML action order <span class="tag tag-fix">Fix</span></div>
+    <div class="item-desc">All fighters had <code>initiative = undefined</code>, causing a stable tie that put fighters in members-declaration order — which didn't match the YAML. Added <code>initiative</code> to the statblock schema, stats type, and all three YAML files (player1=20, goblin=15, player2=10) so the engine order matches the script.</div>
+    <div class="item-files">Files: <code>src/parser/stats.ts</code>, <code>src/parser/schema.ts</code>, <code>src/parser/mob.ts</code>, <code>statblocks/player1.yaml</code>, <code>statblocks/player2.yaml</code>, <code>statblocks/goblin.yaml</code></div>
+  </div>
+
+  <div class="item">
+    <div class="item-title">Flat action queue consumed lines belonging to dead fighters <span class="tag tag-fix">Fix</span></div>
+    <div class="item-desc">When a fighter died mid-encounter their remaining scripted lines were silently consumed by the next fighter, causing wrong targets and DM decisions. Added a combatant alignment check: before processing an action, the callback skips forward past any lines whose <code>combatant</code> field doesn't match the current fighter, printing a message for each skipped line.</div>
+    <div class="item-files">Files: <code>src/yamlCombat.ts</code></div>
+  </div>
+
+  <h2>Features Added</h2>
+
+  <div class="item">
+    <div class="item-title">Round counter <span class="tag tag-engine">Engine</span></div>
+    <div class="item-desc">The outer loop in <code>run()</code> now tracks the round number and prints <code>=== Round N ===</code> at the start of each round. Fighter <code>remainingActions</code> is reset to <code>undefined</code> at the top of each round so the lazy-reset fires correctly.</div>
+    <div class="item-files">Files: <code>src/combat.ts</code></div>
+  </div>
+
+  <div class="item">
+    <div class="item-title">Standalone entry point <span class="tag tag-engine">Engine</span></div>
+    <div class="item-desc">Added <code>src/run.ts</code> as a dedicated entry point that calls <code>runYamlCombat()</code> with a path from <code>process.argv</code>, defaulting to <code>encounters/goblin-ambush.yaml</code>. Avoids the <code>require.main === module</code> unreliability under tsx/NodeNext.</div>
+    <div class="item-files">Files: <code>src/run.ts</code></div>
+  </div>
+
+  <div class="item">
+    <div class="item-title">Final result summary <span class="tag tag-engine">Engine</span></div>
+    <div class="item-desc">After <code>sim.run()</code> completes, <code>runYamlCombat()</code> now prints a summary block listing the outcome (WON / LOST / INCOMPLETE), all survivors with remaining HP, and all defeated fighters.</div>
+    <div class="item-files">Files: <code>src/yamlCombat.ts</code></div>
+  </div>
+
+  <div class="item">
+    <div class="item-title">Invalid-fighter skip messages <span class="tag tag-engine">Engine</span></div>
+    <div class="item-desc">Two explicit messages now appear when fighters are skipped: the engine prints <code>X is invalid — skipping their turn.</code> when it bypasses a dead fighter in the initiative loop, and the queue alignment check prints <code>Skipping scripted action for X — combatant is invalid.</code> for each discarded YAML line. Both demonstrate the edge-case handling explicitly.</div>
+    <div class="item-files">Files: <code>src/combat.ts</code>, <code>src/yamlCombat.ts</code></div>
+  </div>
+
+  <h2>Data Fixes</h2>
+
+  <div class="item">
+    <div class="item-title">Missing replacement actions after undo in goblin-ambush.yaml <span class="tag tag-data">Data</span></div>
+    <div class="item-desc">Every <code>undo</code> line must be followed by a replacement action for the same combatant. Three were missing (player1 Round 1, goblin-1 Round 1, goblin-2 Round 2). Added the missing lines.</div>
+    <div class="item-files">Files: <code>encounters/goblin-ambush.yaml</code></div>
+  </div>
+
+  <div class="item">
+    <div class="item-title">player2 and goblin-2 action blocks swapped in every round <span class="tag tag-data">Data</span></div>
+    <div class="item-desc">The YAML listed player2's actions before goblin-2's in each round, but the initiative order runs goblin-2 (15) before player2 (10). Reordered the blocks in all three rounds to match initiative order: player1 → goblin-1 → goblin-2 → player2.</div>
+    <div class="item-files">Files: <code>encounters/goblin-ambush.yaml</code></div>
+  </div>
+
+  <h2>Cleanup</h2>
+
+  <div class="item">
+    <div class="item-title">Commented out dead code in combat.ts <span class="tag tag-clean">Cleanup</span></div>
+    <div class="item-desc">Four items from the original design — <code>Combatant</code>, <code>ActionSource</code>, <code>CombatOutcome</code>, <code>FighhtResult</code> — and the now-superseded <code>nextFighter()</code> method were commented out with notes explaining what each was and why it was replaced.</div>
+    <div class="item-files">Files: <code>src/combat.ts</code></div>
+  </div>
+
+  <hr class="divider" />
+  <footer>Made with IBM Bob</footer>
+</div>
+</body>
+</html>
