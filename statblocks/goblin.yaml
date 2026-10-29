@@ -9,6 +9,7 @@ maxHp: 7
 armorClass: 15
 speed: 30
 actionsPerTurn: 2
+initiative: 15
 
 abilities:
   strength: 8

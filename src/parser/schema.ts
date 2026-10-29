@@ -33,6 +33,7 @@ export const mobPrototypeSchema: z.ZodType<MobPrototype> =
         armorClass: z.number().int().nonnegative(),
         speed: z.number().int().nonnegative(),
         actionsPerTurn: z.number().int().positive().default(1),
+        initiative: z.optional(z.number().int()),
 
         abilities: z.strictObject({
             strength: abilityScore,
