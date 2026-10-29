@@ -42,5 +42,6 @@ npm ci --include=dev
 ## Demo
 
 For trying out the demo, run
-
+```
 npx tsx src/run.ts
+```
