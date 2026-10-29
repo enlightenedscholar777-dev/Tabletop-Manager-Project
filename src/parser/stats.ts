@@ -28,6 +28,7 @@ export interface MobPrototype {
     armorClass: number;
     speed: number;
     actionsPerTurn: number;
+    initiative?: number | undefined;
 
     abilities: Record<Ability, number>;
     baseAttack: Attack;

@@ -15,7 +15,8 @@ export class Mob {
         private readonly roll: DiceRoller,
     ) {
         this.currentHp = prototype.maxHp;
-        this.remainingActions = prototype.actionsPerTurn; // ideally initialized at start of combat
+        this.initiative = prototype.initiative;
+        this.remainingActions = undefined; // reset lazily on first action of each turn (see yamlCombat.ts)
         this.equippedWeapon = prototype.weapon;
     }
 
