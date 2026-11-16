@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quick Combat - TableTop Manager</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div class="menu-container">
+      <button class="menu-btn">☰ Menu</button>
+      <div class="dropdown-menu" id="dropdownMenu">
+        <a href="./login.html" class="dropdown-item" id="loginBtn">Login</a>
+        <a href="./signup.html" class="dropdown-item" id="signupBtn">Sign Up</a>
+        <a href="./settings.html" class="dropdown-item">Settings</a>
+        <a href="./logout.html" class="dropdown-item logout" id="logoutBtn">Logout</a>
+      </div>
+    </div>
+
+    <div class="page-title">
+      <a href="/index.html">
+        <h1>TableTop Manager</h1>
+      </a>
+    </div>
+
+    <div class="qc-layout">
+      <div class="qc-side">
+        <button class="view-btn" data-view="dm">Dungeon Master View</button>
+        <button class="view-btn" data-view="player">Player View</button>
+      </div>
+
+      <!-- The big console -->
+      <div class="console" id="console">
+        <div class="console-empty" id="consoleEmpty">
+          Choose a view to begin
+        </div>
+
+        <div class="console-body" id="consoleBody" hidden>
+          <!-- Initiative tracker (shared by both) -->
+          <aside class="panel tracker">
+            <div class="panel-head" id="roundLabel">Round —</div>
+            <div class="tracker-cols">
+              <span>Name</span><span>Init.</span><span>HP</span><span>AC</span>
+            </div>
+            <div class="tracker-rows" id="trackerRows"></div>
+          </aside>
+
+          <main class="center">
+            <!-- Player view -->
+            <section class="view" id="playerView" hidden>
+              <div class="banner" id="legendaryBanner">
+                Reactions and Legendary Actions Available
+              </div>
+              <div class="creature-grid" id="creatureGrid"></div>
+            </section>
+
+            <!-- DM view -->
+            <section class="view" id="dmView" hidden>
+              <div class="banner" id="dmCreatureName">—</div>
+              <div class="dm-stats">
+                <span>HP: <b id="dmHp">—</b></span>
+                <span>AC: <b id="dmAc">—</b></span>
+              </div>
+              <div class="dm-resources">
+                <div class="resource">Actions Left: <b id="resActions">—</b></div>
+                <div class="resource">Bonus Actions Left: <b id="resBonus">—</b></div>
+                <div class="resource">Reactions Left: <b id="resReactions">—</b></div>
+              </div>
+              <div class="action-list" id="actionList"></div>
+            </section>
+          </main>
+
+          <!-- Event log (shared by both) -->
+          <aside class="panel log">
+            <div class="panel-head">Event Log</div>
+            <div class="log-rows" id="logRows"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <script src="./src/menu.js" type="module"></script>
+    <script src="./src/quickCombat.js" type="module"></script>
+  </body>
+</html>
