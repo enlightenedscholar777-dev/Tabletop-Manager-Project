@@ -1,34 +1,29 @@
 {
   "name": "tabletop-manager-project",
-  "version": "1.0.0",
-  "description": "Comp 490 - Senior Project",
-  "homepage": "https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project#readme",
-  "bugs": {
-    "url": "https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project.git"
-  },
-  "license": "ISC",
-  "author": "",
-  "type": "commonjs",
-  "main": "index.js",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "roll": "^1.3.2",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
-    "@types/roll": "^1.2.3",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "oxlint": "^1.90.0",
+    "typescript": "~7.0.2",
+    "vite": "^6.2.7"
   },
   "allowScripts": {
-    "esbuild@0.28.2": true
+    "esbuild@0.25.12": true,
+    "fsevents@2.3.3": true
   }
 }
