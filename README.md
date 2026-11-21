@@ -33,15 +33,26 @@ Collaborators:
 First CORE item - Combat Manager
 
 ## Development
-This project utilizes NodeJS + NPM. Ideally Node.js 24.22.1 LTS, available at [https://nodejs.org/en/download](https://nodejs.org/en/download).
 
-After cloning the repository, setup is just navigating to its directory and running
-```
-npm ci --include=dev
-```
-## Demo
+Run these commands from the repository root.
 
-For trying out the demo, run
+```sh
+npm ci
+npm run dev
 ```
+
+Open the URL printed by Vite. The original homepage, Quick Combat, character sheet, and campaign screens are served from the repository root.
+
+```sh
+npm run lint
+npm run build
+npm run preview
+```
+
+The CLI and its YAML files live in `archive/cli/`. To run the original demo independently:
+
+```sh
+cd archive/cli
+npm ci
 npx tsx src/run.ts
 ```
