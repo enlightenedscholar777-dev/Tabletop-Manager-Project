@@ -1,175 +1,192 @@
 import type { Mob } from "./parser/mob.js";
+import { randomUUID } from "node:crypto";
+import { applyOverride, isHit, parseDecision } from "./dmApproval.js";
 
-// NOTE: The following interfaces and type were part of an earlier design and are
-// no longer used by the current implementation. Commented out rather than deleted
-// to preserve the original intent for reference.
+type PendingAction =
+    | { id: string; type: "attack"; actorId: string; targetId: string;
+        targetArmorClass: number; roll: number; hit: boolean; damage: number }
+    | { id: string; type: "end-turn"; actorId: string };
 
-// export interface Combatant
-// {
-//     action: string;
-//     targetId: string;
-//     roll: number;
-//     damage: number;
-// }
-
-// // returns any unread action or if there is nothing left than it's just undefined
-// export interface ActionSource
-// {
-//     next(fightId: string): Combatant | undefined;
-// }
-
-// // outcome if DM decides not to intervene using his powers
-// export interface CombatOutcome
-// {
-//     roll: number;
-//     hit: boolean;
-//     damage: number;
-// }
-
-// // typo preserved intentionally — "FighhtResult" was the original name
-// export type FighhtResult = "Won" | "Lost" | "Draw?";
-
-// The final outcome of a full combat run reported to the caller
 export type CombatResult = "won" | "lost" | "incomplete";
-
-// setting target as invalid once HP = 0
-export function isInvalid(mob: Mob): boolean
-{
-    return mob.currentHp === 0;
-}
-
-/**
- * TurnCallback is the bridge between CombatSim and the YAML action layer.
- *
- * CombatSim owns initiative ordering and the while-loop (algorithm lines 6-35).
- * It does NOT know about YAML or DM approval — those live in yamlCombat.ts.
- *
- * Each iteration of the loop, CombatSim picks the next valid fighter and calls
- * this callback with that fighter.  The callback is responsible for:
- *   - reading the next action for that fighter from the YAML
- *   - running DM approval
- *   - applying damage to the target
- *   - returning false if the actions file is exhausted (signals "incomplete")
- */
-/**
- * "ok"   — action processed normally; same fighter may still have actions left
- * "undo" — DM undid the action; retry the same fighter without advancing
- * "done" — actions file exhausted; stop combat immediately
- */
 export type TurnResult = "ok" | "undo" | "done";
 export type TurnCallback = (fighter: Mob) => Promise<TurnResult>;
 
-export class CombatSim
-{
-    // fighters in descending initiative order (algorithm line 5)
-    private readonly order: Mob[];
+export function isInvalid(mob: Mob): boolean {
+    return mob.currentHp <= 0;
+}
 
-    // lookup by instanceId so callers can resolve a target name to a Mob quickly
-    readonly byId: ReadonlyMap<string, Mob>;
-
-    // private turnI = 0; // only used by nextFighter() — commented out alongside it
-
-    constructor(
-        fighters: readonly Mob[],
-        private readonly playerTeam: string = "players",
-        private readonly enemyTeam: string = "enemies",
-    ) {
-        // sort highest initiative first; ties preserve the original file order
-        // (Array.sort is stable in Node.js / V8)
-        this.order = [...fighters].sort((a, b) => (b.initiative ?? 0) - (a.initiative ?? 0));
-
-        // build the id → Mob lookup from the sorted order
-        const map = new Map<string, Mob>();
-        for (const mob of this.order) map.set(mob.instanceId, mob);
-        this.byId = map;
-    }
-
-    // NOTE: nextFighter() was used by the original single-call-per-turn loop.
-    // Replaced by the indexed for-loop in run() which iterates this.order directly,
-    // giving us per-round reset and proper multi-action-per-fighter support.
-    // Commented out rather than deleted for reference.
-
-    // private nextFighter(): Mob
-    // {
-    //     for (let i = 0; i < this.order.length; i++)
-    //     {
-    //         const fighter = this.order[this.turnI];
-    //         this.turnI = (this.turnI + 1) % this.order.length;
-    //         if (fighter && !isInvalid(fighter))
-    //         {
-    //             return fighter;
-    //         }
-    //     }
-    //     throw new Error("No valid fighters left in combat.");
-    // }
-
-    // checks to see if all mobs on a team are dead or "invalid"
-    private mobsInvalid(team: string): boolean
-    {
-        return this.order.filter((m) => m.team === team).every(isInvalid);
-    }
-
-    // combat is over when either team is fully wiped out (algorithm line 6)
-    private combatOver(): boolean
-    {
-        return this.mobsInvalid(this.playerTeam) || this.mobsInvalid(this.enemyTeam);
-    }
-
-    /**
-     * run() is the main combat loop — algorithm lines 6-35.
-     *
-     * Structure:
-     *   - Outer loop: one full pass through this.order = one round
-     *   - Inner loop: one fighter takes all their actions before advancing
-     *   - "undo" retries the same fighter without decrementing actions
-     *   - "done" stops immediately (actions file exhausted)
-     *   - remainingActions is reset to undefined at the start of each round
-     *     so the lazy-reset in the callback fires correctly each round
-     */
-    async run(onTurn: TurnCallback, print: (msg: string) => void = console.log): Promise<CombatResult>
-    {
-        let round = 0;
-
-        while (!this.combatOver())
-        {
-            round++;
-            print(`\n=== Round ${round} ===`);
-
-            // Reset every fighter's action count for the new round
-            for (const mob of this.order) mob.remainingActions = undefined;
-
-            // One full pass through initiative order = one round
-            for (let i = 0; i < this.order.length; i++)
-            {
-                if (this.combatOver()) break;
-
-                const fighter = this.order[i]!;
-                if (isInvalid(fighter))
-                {
-                    print(`${fighter.instanceId} is invalid — skipping their turn.`);
-                    continue;
-                }
-
-                // Keep calling the callback until this fighter has no actions left
-                // (remainingActions is decremented by the callback after each action)
-                while (!this.combatOver())
-                {
-                    // Lazy-reset: callback sets remainingActions on first call each round
-                    if ((fighter.remainingActions ?? 1) <= 0) break;
-
-                    const result = await onTurn(fighter);
-
-                    if (result === "done") return "incomplete";
-                    // "undo": retry — don't advance, don't break
-                    // "ok":   callback already decremented remainingActions; loop checks again
-                }
-            }
-        }
-
-        // determine winner: whichever team still has fighters alive
-        if (this.mobsInvalid(this.enemyTeam))  return "won";
-        if (this.mobsInvalid(this.playerTeam)) return "lost";
-        return "incomplete"; // both wiped simultaneously (edge case)
+export class CombatError extends Error {
+    constructor(message: string, readonly status: 400 | 409) {
+        super(message);
     }
 }
 
+export class CombatSim {
+    private readonly order: Mob[];
+    readonly byId: ReadonlyMap<string, Mob>;
+    private turnIndex = 0;
+    private round = 1;
+    private pendingAction: PendingAction | null = null;
+
+    constructor(
+        fighters: readonly Mob[],
+        private readonly playerTeam = "players",
+        private readonly enemyTeam = "enemies",
+    ) {
+        this.order = [...fighters].sort((a, b) => (b.initiative ?? 0) - (a.initiative ?? 0));
+        this.byId = new Map(this.order.map(mob => [mob.instanceId, mob]));
+        for (const mob of this.order) mob.remainingActions = undefined;
+        if (this.result() === null) {
+            // An encounter can start with defeated fighters.
+            while (isInvalid(this.order[this.turnIndex]!)) this.turnIndex++;
+            this.beginTurn();
+        }
+    }
+
+    private mobsInvalid(team: string): boolean {
+        return this.order.filter(mob => mob.team === team).every(isInvalid);
+    }
+
+    private result(): Exclude<CombatResult, "incomplete"> | null {
+        if (this.mobsInvalid(this.enemyTeam)) return "won";
+        if (this.mobsInvalid(this.playerTeam)) return "lost";
+        return null;
+    }
+
+    private beginTurn(): void {
+        const fighter = this.order[this.turnIndex]!;
+        fighter.remainingActions = fighter.prototype.actionsPerTurn;
+    }
+
+    private advanceTurn(): void {
+        if (this.result() !== null) return;
+        do {
+            this.turnIndex++;
+            if (this.turnIndex === this.order.length) {
+                this.turnIndex = 0;
+                this.round++;
+                for (const mob of this.order) mob.remainingActions = undefined;
+            }
+        } while (isInvalid(this.order[this.turnIndex]!));
+        this.beginTurn();
+    }
+
+    getState() {
+        const result = this.result();
+        return {
+            status: result === null ? "active" as const : "finished" as const,
+            result,
+            round: this.round,
+            activeCombatantId: result === null ? this.order[this.turnIndex]!.instanceId : null,
+            pendingAction: this.pendingAction ? { ...this.pendingAction } : null,
+            combatants: this.order.map(mob => ({
+                id: mob.instanceId,
+                name: mob.prototype.name,
+                team: mob.team,
+                hp: mob.currentHp,
+                maxHp: mob.prototype.maxHp,
+                armorClass: mob.armorClass,
+                initiative: mob.initiative ?? 0,
+                remainingActions: mob.remainingActions ?? 0,
+            })),
+        };
+    }
+
+    private requireTurn(actorId: string): Mob {
+        if (this.result() !== null) throw new CombatError("Combat has finished.", 409);
+        if (this.pendingAction) throw new CombatError("An action is awaiting a DM decision.", 409);
+        const fighter = this.order[this.turnIndex]!;
+        if (fighter.instanceId !== actorId) {
+            throw new CombatError("It is not that combatant's turn.", 409);
+        }
+        return fighter;
+    }
+
+    attack(actorId: string, targetId: string) {
+        const fighter = this.requireTurn(actorId);
+        const target = this.byId.get(targetId);
+        if (!target || isInvalid(target) || target.team === fighter.team) {
+            throw new CombatError("Target must be a living enemy combatant.", 400);
+        }
+        if ((fighter.remainingActions ?? 0) <= 0) {
+            throw new CombatError("No actions remaining.", 409);
+        }
+
+        // Reuse Mob's equipped weapon (or base attack) and roll on the server.
+        const roll = fighter.rollAttack();
+        const hit = isHit(roll, target.armorClass);
+        const rolledDamage = Math.max(0, fighter.rollDamage());
+        this.pendingAction = {
+            id: randomUUID(), type: "attack", actorId, targetId,
+            targetArmorClass: target.armorClass, roll, hit, damage: rolledDamage,
+        };
+
+        return {
+            action: { ...this.pendingAction },
+            state: this.getState(),
+        };
+    }
+
+    endTurn(actorId: string) {
+        this.requireTurn(actorId);
+        this.pendingAction = { id: randomUUID(), type: "end-turn", actorId };
+        return this.getState();
+    }
+
+    decide(actionId: string, rawDecision: unknown) {
+        const pending = this.pendingAction;
+        if (!pending || pending.id !== actionId) {
+            throw new CombatError("No pending action matches that ID.", 409);
+        }
+        const decision = parseDecision(rawDecision);
+        if (!decision) throw new CombatError("Invalid DM decision.", 400);
+        if (decision.type === "override" && pending.type !== "attack") {
+            throw new CombatError("Only attacks can be overridden.", 400);
+        }
+        if (decision.type === "undo") {
+            this.pendingAction = null;
+            return { decision: decision.type, action: { ...pending }, state: this.getState() };
+        }
+
+        const fighter = this.byId.get(pending.actorId)!;
+        let action = { ...pending };
+        if (pending.type === "attack") {
+            const attack = decision.type === "override"
+                ? applyOverride({
+                    attackerName: pending.actorId, targetName: pending.targetId,
+                    targetArmorClass: pending.targetArmorClass,
+                    roll: pending.roll, hit: pending.hit, damage: pending.damage,
+                }, decision.roll, decision.damage)
+                : pending;
+            const damage = attack.hit ? attack.damage : 0;
+            const target = this.byId.get(pending.targetId)!;
+            target.currentHp = Math.max(0, target.currentHp - damage);
+            fighter.remainingActions! -= 1;
+            action = { ...pending, roll: attack.roll, hit: attack.hit, damage };
+        } else {
+            fighter.remainingActions = 0;
+        }
+        this.pendingAction = null;
+        if (fighter.remainingActions === 0) this.advanceTurn();
+        return { decision: decision.type, action, state: this.getState() };
+    }
+
+    // CLI adapter: scripted actions and DM decisions still come from the callback.
+    // Both CLI and HTTP use the same initiative and turn advancement.
+    async run(onTurn: TurnCallback, print: (msg: string) => void = console.log): Promise<CombatResult> {
+        if (this.result() === null) print(`\n=== Round ${this.round} ===`);
+        while (this.result() === null) {
+            const fighter = this.order[this.turnIndex]!;
+            const outcome = await onTurn(fighter);
+            if (outcome === "done") return "incomplete";
+            if ((fighter.remainingActions ?? 0) <= 0) {
+                const previousRound = this.round;
+                this.advanceTurn();
+                if (this.result() === null && previousRound !== this.round) {
+                    print(`\n=== Round ${this.round} ===`);
+                }
+            }
+        }
+        return this.result()!;
+    }
+}

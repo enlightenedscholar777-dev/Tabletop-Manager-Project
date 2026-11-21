@@ -69,11 +69,14 @@ npm run preview
 `build` checks and builds both applications. Frontend output goes to
 `apps/web/dist/`; compiled backend code goes to `apps/api/dist/`.
 
-### Backend / CLI
+### Backend / REST API
 
-i have not finished this yet but uh
+Start the Express API in a separate terminal:
 
 ```sh
-npm run cli
-npm run dev:api // reruns automatically when source changes
+npm run dev:api
 ```
+
+The API listens at `http://127.0.0.1:3001` and loads one sample combat into memory.
+Clients can read state, attack, and end turns. See [the API guide](apps/api/README.md)
+for request bodies, responses, and examples. React connected Soon:tm:.
