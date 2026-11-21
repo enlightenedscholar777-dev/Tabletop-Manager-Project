@@ -34,25 +34,46 @@ First CORE item - Combat Manager
 
 ## Development
 
-Run these commands from the repository root.
+Use Node.js 22.12 or newer with npm. The repository uses npm workspaces:
+
+```text
+apps/
+  web/       React/Vite frontend, including HTML entry points and public assets
+  api/       Restored TypeScript CLI and backend combat engine
+Documents/   Project documentation
+```
+
+Each application owns its dependencies and TypeScript configuration. The root
+`package.json` provides workspace commands, and the root `package-lock.json`
+locks dependencies for both applications. Install dependencies from the root.
+When browser-safe code actually needs to be shared, add a workspace under
+`packages/shared/`; the workspace pattern is already configured for it.
+
+Run these commands from the repository root:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. The original homepage, Quick Combat, character sheet, and campaign screens are served from the repository root.
+Open the URL printed by Vite. The homepage, Quick Combat, character sheet, and
+campaign screens are served from `apps/web/`.
 
 ```sh
 npm run lint
+npm run typecheck
 npm run build
 npm run preview
 ```
 
-The CLI and its YAML files live in `archive/cli/`. To run the original demo independently:
+`build` checks and builds both applications. Frontend output goes to
+`apps/web/dist/`; compiled backend code goes to `apps/api/dist/`.
+
+### Backend / CLI
+
+i have not finished this yet but uh
 
 ```sh
-cd archive/cli
-npm ci
-npx tsx src/run.ts
+npm run cli
+npm run dev:api // reruns automatically when source changes
 ```
