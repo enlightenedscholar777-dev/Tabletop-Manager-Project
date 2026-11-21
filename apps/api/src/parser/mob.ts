@@ -1,4 +1,5 @@
-type DiceRoller = (roll: string) => number;
+import { rollDice } from "../dice.js";
+import type { DiceRoller } from "../dice.js";
 
 import type { Attack, MobPrototype, Weapon } from "./stats.js";
 
@@ -12,11 +13,11 @@ export class Mob {
         readonly instanceId: string,
         readonly team: string,
         readonly prototype: Readonly<MobPrototype>,
-        private readonly roll: DiceRoller,
+        private readonly roll: DiceRoller = rollDice,
     ) {
         this.currentHp = prototype.maxHp;
         this.initiative = prototype.initiative;
-        this.remainingActions = undefined; // reset lazily on first action of each turn (see yamlCombat.ts)
+        this.remainingActions = undefined; // CombatSim initializes this when the turn begins.
         this.equippedWeapon = prototype.weapon;
     }
 

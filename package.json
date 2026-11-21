@@ -2,28 +2,22 @@
   "name": "tabletop-manager-project",
   "private": true,
   "version": "0.0.0",
-  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "dev": "npm run dev --workspace=@tabletop-manager/web",
+    "dev:web": "npm run dev --workspace=@tabletop-manager/web",
+    "dev:api": "npm run dev --workspace=@tabletop-manager/api",
+    "cli": "npm run cli --workspace=@tabletop-manager/api --",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "oxlint apps",
+    "preview": "npm run preview --workspace=@tabletop-manager/web"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^5.2.0",
-    "oxlint": "^1.90.0",
-    "typescript": "~7.0.2",
-    "vite": "^6.2.7"
+    "oxlint": "^1.90.0"
   },
   "allowScripts": {
     "esbuild@0.25.12": true,
-    "fsevents@2.3.3": true
+    "esbuild@0.28.2": true
   }
 }
