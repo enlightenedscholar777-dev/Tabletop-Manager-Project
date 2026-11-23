@@ -28,6 +28,7 @@ export const mobPrototypeSchema: z.ZodType<MobPrototype> =
     z.strictObject({
         id: z.string().min(1),
         name: z.string().min(1),
+        role: z.enum(["player", "enemy"]),
 
         maxHp: z.number().int().positive(),
         armorClass: z.number().int().nonnegative(),

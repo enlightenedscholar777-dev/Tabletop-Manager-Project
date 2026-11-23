@@ -5,6 +5,7 @@
 
 id: goblin
 name: goblin
+role: enemy
 maxHp: 7
 armorClass: 15
 speed: 30

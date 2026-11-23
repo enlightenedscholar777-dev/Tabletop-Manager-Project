@@ -7,9 +7,23 @@ const endTurnSchema = z.strictObject({
     actorId: z.string().min(1),
 });
 
+const actionSchema = z.strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    attackBonus: z.number().int(),
+    damageRoll: z.string().min(1),
+    targetCount: z.number().int().positive(),
+    attackCount: z.number().int().positive(),
+    ammo: z.strictObject({
+        current: z.number().int().nonnegative(),
+        max: z.number().int().nonnegative(),
+    }).nullable().optional(),
+});
+
 const attackSchema = endTurnSchema.extend({
     type: z.literal("attack"),
-    targetId: z.string().min(1),
+    action: actionSchema,
+    targetIds: z.array(z.string().min(1)).min(1),
 });
 
 // roll/damage seperation here is kind of ??? but it works
@@ -36,6 +50,16 @@ export function createApp(combat: CombatSim) {
             if (!subscriber.write(message)) subscriber.destroy();
         }
     };
+    app.use((req, res, next) => {
+        res.set("Access-Control-Allow-Origin", "*");
+        res.set("Access-Control-Allow-Headers", "Content-Type");
+        res.set("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+        if (req.method === "OPTIONS") {
+            res.sendStatus(204);
+            return;
+        }
+        next();
+    });
     app.use(express.json());
 
     app.get("/api/combat", (_req, res) => {
@@ -66,10 +90,17 @@ export function createApp(combat: CombatSim) {
     app.post("/api/combat/actions", (req, res) => {
         const parsed = attackSchema.safeParse(req.body);
         if (!parsed.success) {
-            res.status(400).json({ error: "Expected { actorId, targetId, type: 'attack' }." });
+            res.status(400).json({ error: "Expected { actorId, action, targetIds, type: 'attack' }." });
             return;
         }
-        const result = combat.attack(parsed.data.actorId, parsed.data.targetId);
+        const { ammo, ...actionWithoutAmmo } = parsed.data.action;
+        const action = ammo === undefined
+            ? actionWithoutAmmo
+            : { ...actionWithoutAmmo, ammo };
+        const result = combat.attack(parsed.data.actorId, {
+            action,
+            targetIds: parsed.data.targetIds,
+        });
         broadcast();
         res.json(result);
     });
@@ -114,3 +145,5 @@ export function createApp(combat: CombatSim) {
     app.use(handleError);
     return app;
 }
+
+
