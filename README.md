@@ -77,6 +77,14 @@ Start the Express API in a separate terminal:
 npm run dev:api
 ```
 
-The API listens at `http://127.0.0.1:3001` and loads one sample combat into memory.
-Clients can read state, attack, and end turns. See [the API guide](apps/api/README.md)
-for request bodies, responses, and examples. React connected Soon:tm:.
+The API listens at `http://127.0.0.1:3001` and loads Quick Combat from
+`apps/api/statblocks/`. Run the web app in a second terminal and open Quick
+Combat from the homepage. Use DM view for enemy turns. Open Quick Combat with
+`?playerId=p1` or `?playerId=p2` and select Player view to control that character.
+
+After a victory, select **Start next combat** in DM view. Players keep their
+current HP, including zero HP for downed characters. Enemies start at full HP
+and initiative is rolled again. Player HP carries over while the API process
+stays running.
+
+See [the API guide](apps/api/README.md) for request bodies, responses, and examples.

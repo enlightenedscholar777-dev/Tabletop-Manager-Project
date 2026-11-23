@@ -136,6 +136,7 @@ export class CombatSim {
                 hp: mob.currentHp,
                 maxHp: mob.prototype.maxHp,
                 armorClass: mob.armorClass,
+                abilities: { ...mob.prototype.abilities },
                 initiative: mob.initiative ?? 0,
                 remainingActions: mob.remainingActions ?? 0,
             })),

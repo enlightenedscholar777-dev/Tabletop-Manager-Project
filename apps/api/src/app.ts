@@ -39,7 +39,7 @@ const decisionSchema = z.discriminatedUnion("type", [
 
 // Basic rest API for the combat sim, checks input against schemas via Zod
 // I look at nested Typescript and my eyes just glaze over to be honest.
-export function createApp(combat: CombatSim) {
+export function createApp(combat: CombatSim, nextEncounter?: (previous: CombatSim) => CombatSim) {
     const app = express();
     const subscribers = new Set<Response>();
     const event = () => `event: combat.updated\ndata: ${JSON.stringify(combat.getState())}\n\n`;
@@ -65,6 +65,21 @@ export function createApp(combat: CombatSim) {
     app.get("/api/combat", (_req, res) => {
         res.set("Cache-Control", "no-store").json(combat.getState());
     });
+
+    if (nextEncounter) {
+        app.post("/api/combat/restart", (_req, res) => {
+            const finished = combat.getState();
+            if (finished.status !== "finished") {
+                throw new CombatError("Finish the current combat before starting another.", 409);
+            }
+            if (finished.result === "lost") {
+                throw new CombatError("A new combat requires at least one surviving player.", 409);
+            }
+            combat = nextEncounter(combat);
+            broadcast();
+            res.json({ state: combat.getState() });
+        });
+    }
 
     // EVENT STREAMING!!!! FOR REACT!!!!!!!! I THINK REACT WANTS THIS AT LEAST?
     app.get("/api/combat/events", (_req, res) => {

@@ -78,6 +78,7 @@ interface Combatant {
 }
 
 interface CombatState {
+  result: "won" | "lost" | null;
   round: number | null;
   activeId: string | null;        // id of the combatant whose turn it is
   viewerId: string | null;        // id of the combatant this screen's player controls
@@ -121,6 +122,7 @@ export type StateInput = Partial<Omit<CombatState, "combatants">> & {
 
 // Shared state, both views read from this
 const state: CombatState = {
+  result: null,
   round: null,
   activeId: null,
   viewerId: null,
@@ -131,6 +133,7 @@ const state: CombatState = {
 
 let currentView: View | null = null;
 let activeTab: TabId = "actions";
+let restarting = false;
 
 // Some helper functions
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -583,10 +586,19 @@ function renderTurnButton(): void {
   const btn = getEl<HTMLButtonElement>("turnBtn");
   const mine = isMyTurn();
 
-  btn.textContent = mine ? "End Turn" : "Not your turn";
-  btn.disabled = !mine;
-  btn.classList.toggle("go", mine);
-  btn.classList.toggle("wait", !mine);
+  const canRestart = state.result === "won" && currentView === "dm" && window.combat?.onRestart;
+  if (canRestart) {
+    btn.textContent = restarting ? "Starting combat…" : "Start next combat";
+    btn.disabled = restarting || window.combat.connection !== "live";
+  } else if (state.result) {
+    btn.textContent = state.result === "won" ? "Combat won" : "Combat lost";
+    btn.disabled = true;
+  } else {
+    btn.textContent = mine ? "End Turn" : "Not your turn";
+    btn.disabled = !mine;
+  }
+  btn.classList.toggle("go", !btn.disabled);
+  btn.classList.toggle("wait", btn.disabled);
 }
 
 // Refreshes everything from state
@@ -638,7 +650,20 @@ document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
 
 // End Turn only does something on your turn. The actual turn change
 // is up to whatever sets window.combat.onEndTurn (server, combat engine, etc).
-getEl<HTMLButtonElement>("turnBtn").addEventListener("click", () => {
+getEl<HTMLButtonElement>("turnBtn").addEventListener("click", async () => {
+  if (state.result === "won" && currentView === "dm" && window.combat.onRestart) {
+    restarting = true;
+    renderTurnButton();
+    try {
+      await window.combat.onRestart();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not start the next combat.");
+    } finally {
+      restarting = false;
+      renderTurnButton();
+    }
+    return;
+  }
   if (!isMyTurn() || state.activeId === null) return;
   window.combat.onEndTurn?.(state.activeId);
 });
@@ -656,6 +681,7 @@ export interface CombatApi {
   onAttack: ((combatantId: string, actionIndex: number, targetIds: string[]) => void) | null;
   getView: () => View | null;
   onEndTurn: ((combatantId: string) => void) | null;
+  onRestart: (() => Promise<void>) | null;
   onViewChange: ((view: View) => void) | null;  // lets the server know which view this is
   connection: ConnectionStatus;                 // "off" until a server address is given
 }
@@ -685,6 +711,7 @@ window.combat = {
   onAttack: null,
   getView: () => currentView, // also keeps currentView "used" for the compiler
   onEndTurn: null,
+  onRestart: null,
   onViewChange: null,
   connection: "off",
 };
@@ -695,6 +722,5 @@ window.combat = {
 if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("demo")) {
   void import("./quickCombatDemo.ts");
 } else {
-  // Live mode: does nothing unless a server address is set (see combatSocket.ts)
   connectCombat(window.combat);
 }

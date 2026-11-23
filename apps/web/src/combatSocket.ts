@@ -13,6 +13,7 @@ interface ApiCombatant {
   hp: number;
   maxHp: number;
   armorClass: number;
+  abilities?: Record<"strength" | "dexterity" | "constitution" | "intelligence" | "wisdom" | "charisma", number>;
   initiative: number;
   remainingActions: number;
   actions?: Array<{
@@ -27,6 +28,7 @@ interface ApiCombatant {
 }
 
 interface ApiState {
+  result: "won" | "lost" | null;
   round: number;
   activeCombatantId: string | null;
   combatants: ApiCombatant[];
@@ -45,6 +47,7 @@ function viewerId(): string | null {
 
 function toStateInput(apiState: ApiState): StateInput {
   return {
+    result: apiState.result,
     round: apiState.round,
     activeId: apiState.activeCombatantId,
     viewerId: viewerId(),
@@ -57,6 +60,14 @@ function toStateInput(apiState: ApiState): StateInput {
       hp: c.hp,
       maxHp: c.maxHp,
       ac: c.armorClass,
+      abilities: c.abilities ? {
+        str: { score: c.abilities.strength },
+        dex: { score: c.abilities.dexterity },
+        con: { score: c.abilities.constitution },
+        int: { score: c.abilities.intelligence },
+        wis: { score: c.abilities.wisdom },
+        cha: { score: c.abilities.charisma },
+      } : null,
       movement: { current: null, max: null },
       resources: { actions: c.remainingActions, bonusActions: null, reactions: null },
       actions: (c.actions ?? []).map((a) => ({
@@ -76,12 +87,6 @@ function toStateInput(apiState: ApiState): StateInput {
   };
 }
 
-async function readState(api: CombatApi, base: string): Promise<void> {
-  const response = await fetch(`${base}/api/combat`, { cache: "no-store" });
-  if (!response.ok) throw new Error(`Combat API returned ${response.status}`);
-  api.update(toStateInput(await response.json() as ApiState));
-}
-
 export function connectCombat(api: CombatApi): boolean {
   const base = apiUrl();
   let events: EventSource | null = null;
@@ -90,20 +95,21 @@ export function connectCombat(api: CombatApi): boolean {
   const setStatus = (status: ConnectionStatus): void => {
     api.connection = status;
     document.body.dataset.connection = status;
+    api.render();
   };
 
   const applyCommandResponse = async (response: Response): Promise<void> => {
     const result = await response.json() as {
-      state?: ApiState;
       error?: string;
     };
     if (!response.ok) {
-      console.warn("[combat] command was rejected", result.error ?? response.status);
-      return;
+      throw new Error(result.error ?? `Combat API returned ${response.status}`);
     }
-    // Update immediately from the command response. SSE will send the same
-    // authoritative snapshot to every connected client shortly afterward.
-    if (result.state) api.update(toStateInput(result.state));
+  };
+
+  // Use the ordered event stream for snapshots, including the first one.
+  api.onRestart = async () => {
+    await applyCommandResponse(await fetch(`${base}/api/combat/restart`, { method: "POST" }));
   };
 
   api.onEndTurn = (combatantId) => {
@@ -140,11 +146,6 @@ export function connectCombat(api: CombatApi): boolean {
     }).then(applyCommandResponse)
       .catch((error: unknown) => console.warn("[combat] attack failed", error));
   };
-
-  void readState(api, base).catch((error: unknown) => {
-    console.warn("[combat] unable to read combat API", error);
-    setStatus("offline");
-  });
 
   events = new EventSource(`${base}/api/combat/events`);
   events.addEventListener("open", () => setStatus("live"));
