@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="./src/style.css" />
+    <title>TableTop Manager</title>
+  </head>
+
+  <body>
+    <div class="menu-container">
+      <button class="menu-btn">☰ Menu</button>
+      <div class="dropdown-menu" id="dropdownMenu">
+        <a href="./login.html" class="dropdown-item" id="loginBtn">Login</a>
+        <a href="./signup.html" class="dropdown-item" id="signupBtn">Sign Up</a>
+        <a href="./settings.html" class="dropdown-item">Settings</a>
+        <a href="./logout.html" class="dropdown-item logout" id="logoutBtn">Logout</a>
+      </div>
+    </div>
+
+    <div class="page-title">
+      <h1>TableTop Manager</h1>
+      <p class="subtitle">Characters, campaigns and combat in a much easier way!</p>
+    </div>
+
+    <div class="card-row">
+      <div class="card-bar">
+        <div class="card">
+          <a href="/charSheet.html" class="card-btn">
+            Create or Upload Character Sheet
+          </a>
+        </div>
+
+        <div class="card">
+          <a href="/campaign.html" class="card-btn">
+            Create or Upload Campaign
+          </a>
+        </div>
+
+        <div class="card">
+          <button class="card-btn">Join</button>
+          <button class="card-btn">Host</button>
+        </div>
+
+        <div class="card">
+          <a href="/quickCombat.html" class="card-btn">   
+            Quick Combat
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div id="root"></div>
+
+    <script src="./src/menu.js" type="module"></script>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>

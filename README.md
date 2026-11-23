@@ -33,15 +33,50 @@ Collaborators:
 First CORE item - Combat Manager
 
 ## Development
-This project utilizes NodeJS + NPM. Ideally Node.js 24.22.1 LTS, available at [https://nodejs.org/en/download](https://nodejs.org/en/download).
 
-After cloning the repository, setup is just navigating to its directory and running
-```
-npm ci --include=dev
-```
-## Demo
+Use Node.js 22.12 or newer with npm. The repository uses npm workspaces:
 
-For trying out the demo, run
+```text
+apps/
+  web/       React/Vite frontend, including HTML entry points and public assets
+  api/       Restored TypeScript CLI and backend combat engine
+Documents/   Project documentation
 ```
-npx tsx src/run.ts
+
+Each application owns its dependencies and TypeScript configuration. The root
+`package.json` provides workspace commands, and the root `package-lock.json`
+locks dependencies for both applications. Install dependencies from the root.
+When browser-safe code actually needs to be shared, add a workspace under
+`packages/shared/`; the workspace pattern is already configured for it.
+
+Run these commands from the repository root:
+
+```sh
+npm ci
+npm run dev
 ```
+
+Open the URL printed by Vite. The homepage, Quick Combat, character sheet, and
+campaign screens are served from `apps/web/`.
+
+```sh
+npm run lint
+npm run typecheck
+npm run build
+npm run preview
+```
+
+`build` checks and builds both applications. Frontend output goes to
+`apps/web/dist/`; compiled backend code goes to `apps/api/dist/`.
+
+### Backend / REST API
+
+Start the Express API in a separate terminal:
+
+```sh
+npm run dev:api
+```
+
+The API listens at `http://127.0.0.1:3001` and loads one sample combat into memory.
+Clients can read state, attack, and end turns. See [the API guide](apps/api/README.md)
+for request bodies, responses, and examples. React connected Soon:tm:.

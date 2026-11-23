@@ -2,7 +2,9 @@ import Roll from "roll";
 
 const roller = new Roll();
 
-// whole number finder
+export type DiceRoller = (expression: string) => number;
+
+// Bare integers are intentional constants, not dice sizes.
 const integerPattern = /^-?\d+$/;
 
 function isStaticNumber(expression: string): boolean {
@@ -23,5 +25,6 @@ export function rollDice(expression: string): number {
         return Number(value);
     }
 
+    if (!isValidDice(value)) throw new Error(`Invalid dice expression: ${expression}`);
     return roller.roll(value).result;
 }

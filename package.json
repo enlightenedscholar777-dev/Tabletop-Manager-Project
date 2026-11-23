@@ -1,34 +1,27 @@
 {
   "name": "tabletop-manager-project",
-  "version": "1.0.0",
-  "description": "Comp 490 - Senior Project",
-  "homepage": "https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project#readme",
-  "bugs": {
-    "url": "https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/enlightenedscholar777-dev/Tabletop-Manager-Project.git"
-  },
-  "license": "ISC",
-  "author": "",
-  "type": "commonjs",
-  "main": "index.js",
+  "private": true,
+  "version": "0.0.0",
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "dependencies": {
-    "roll": "^1.3.2",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "dev": "npm run dev --workspace=@tabletop-manager/web",
+    "dev:web": "npm run dev --workspace=@tabletop-manager/web",
+    "dev:api": "npm run dev --workspace=@tabletop-manager/api",
+    "cli": "npm run cli --workspace=@tabletop-manager/api --",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "oxlint apps",
+    "preview": "npm run preview --workspace=@tabletop-manager/web"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",
     "@types/roll": "^1.2.3",
+    "oxlint": "^1.90.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
   "allowScripts": {
+    "esbuild@0.25.12": true,
     "esbuild@0.28.2": true
   }
 }

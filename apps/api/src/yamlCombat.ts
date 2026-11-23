@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 import { rollDice } from "./dice.js";
+import type { DiceRoller } from "./dice.js";
 import { isHit, parseDecision, runDmApproval } from "./dmApproval.js";
 import type { Printer } from "./dmApproval.js";
 import { loadMobPrototype } from "./parser/loader.js";
@@ -46,24 +47,15 @@ export interface YAMLCombatResult {
 // ── Main entry point ──────────────────────────────────────────────────────────
 
 /**
- * runYamlCombat: reads an encounter YAML and runs the full combat loop.
- *
- * Responsibilities are split as follows:
- *   - This file (yamlCombat.ts): YAML parsing, Mob instantiation, action
- *     lookup, DM approval, and damage application (the "what happens" part).
- *   - CombatSim (combat.ts): initiative ordering, the while-loop, and deciding
- *     when combat ends (the "turn engine" part, algorithm lines 6-35).
- *
- * The two are connected via the TurnCallback pattern: CombatSim.run() calls
- * our callback on each turn with the current fighter; we look up that
- * fighter's next action from the YAML and process it.
+ * Read an encounter and instantiate its fighters for either HTTP or CLI use.
+ * Scripted actions and DM decisions are only executed by runYamlCombat().
  */
-export async function runYamlCombat(
+export async function loadYamlEncounter(
   encounterPath: string,
-  print: Printer = console.log,
   playerTeam = "good",
   enemyTeam = "bad",
-): Promise<YAMLCombatResult> {
+  roll: DiceRoller = rollDice,
+) {
   const path = resolve(encounterPath);
   const encounter = encounterSchema.parse(parse(await readFile(path, "utf8")));
 
@@ -75,11 +67,23 @@ export async function runYamlCombat(
       throw new Error(`Unsupported team: ${member.team}`);
     }
     const prototype = await loadMobPrototype(resolve(dirname(path), member.statblock));
-    fighters.set(member.instanceId, new Mob(member.instanceId, member.team, prototype, rollDice));
+    fighters.set(member.instanceId, new Mob(member.instanceId, member.team, prototype, roll));
   }
   for (const team of [playerTeam, enemyTeam]) {
     if (![...fighters.values()].some(f => f.team === team)) throw new Error(`Missing team: ${team}`);
   }
+
+  return { encounter, fighters };
+}
+
+export async function runYamlCombat(
+  encounterPath: string,
+  print: Printer = console.log,
+  playerTeam = "good",
+  enemyTeam = "bad",
+  roll: DiceRoller = rollDice,
+): Promise<YAMLCombatResult> {
+  const { encounter, fighters } = await loadYamlEncounter(encounterPath, playerTeam, enemyTeam, roll);
 
   // ── Pre-validate every action before combat starts ──────────────────────────
   // This catches bad fighter IDs or malformed DM decisions up front so we
