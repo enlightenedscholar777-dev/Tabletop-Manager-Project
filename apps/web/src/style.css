@@ -386,7 +386,8 @@ button:hover {
   display: grid;
   grid-template-columns: 1.6fr 0.8fr 1fr 0.7fr;
   gap: 6px;
-  padding: 8px 10px;
+  align-items: center;
+  padding: 10px 10px 10px 20px;  /* extra room on the left for the turn arrow */
   font-size: 0.9em;
 }
 
@@ -394,15 +395,20 @@ button:hover {
   color: yellow;
   font-weight: 500;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 12px 10px 12px 20px;
+  font-size: 1.15em;
 }
 
 .tracker-rows,
 .log-rows {
   flex: 1;
   overflow-y: auto;
+  padding: 12px 10px 12px 20px;
+  font-size: 1.15em;
 }
 
 .tracker-row {
+  position: relative;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -411,21 +417,67 @@ button:hover {
   border-left: 3px solid var(--gold);
 }
 
+/* The arrow that points at whoever's turn it is */
+.tracker-row.active::before {
+  content: "▶";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.7em;
+  color: var(--gold);
+}
+
+.tracker-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* HP bar for DM view  */
+.hp-bar {
+  display: block;
+  height: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.hp-bar.unknown {
+  opacity: 0.4;
+}
+
+.hp-fill {
+  display: block;
+  height: 100%;
+}
+
+.hp-fill.hp-full { background: #22c55e; }  
+.hp-fill.hp-high { background: #a3d62f; }  
+.hp-fill.hp-mid  { background: #facc15; }  
+.hp-fill.hp-low  { background: #f97316; }  
+.hp-fill.hp-crit { background: #ef4444; }  
+
 .log-line {
-  padding: 8px 12px;
+  padding: 10px 14px;
   font-weight: 500;
-  font-size: 0.9em;
+  font-size: 1.15em;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* Center area */
+/* Center area: the view on top and the turn button bar at the bottom */
 .center {
   min-width: 0;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .view {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -474,52 +526,322 @@ button:hover {
 
 .creature-actions {
   padding: 8px 10px;
-  font-size: 0.9em;
+  font-size: 1.05em;
 }
 
-/* DM view */
-.dm-stats {
+/* DM view w/ the current entities turn (player or enemy)*/
+.sheet-title {
+  text-align: left;
+  padding-left: 16px;
+}
+
+.sheet-stats {
   display: flex;
-  gap: 40px;
-  padding: 0 6px;
-  font-size: 1.1em;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
 }
 
-.dm-resources {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-
-.resource {
-  padding: 10px;
-  color: rgb(252, 189, 252);
-  font-weight: 500;
-  text-align: center;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.25);
-  font-size: 0.95em;
-}
-
-.action-list {
-  flex: 1;
+.vitals {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px;
-  min-height: 0;
-  overflow-y: auto;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.2);
+  min-width: 180px;
+  font-size: 1.1em;
 }
 
-.action-item {
+.temp {
+  margin-left: 8px;
+  font-size: 0.75em;
+  font-weight: 600;
+  color: #ffa94d;
+}
+
+.movement {
+  padding: 8px 14px;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.movement-label {
+  font-size: 0.75em;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: yellow;
+}
+
+.movement-value {
+  margin-top: 2px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The six ability diamonds */
+.abilities {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ability {
+  position: relative;
+  flex: none;
+  width: 84px;
+  height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+  background: rgba(255, 255, 255, 0.6);  /* this is the outline */
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.ability::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  background: #241010;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.ability > span {
+  position: relative; /* keeps the text above the dark fill */
+}
+
+.ability-label {
+  font-size: 0.65em;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: yellow;
+}
+
+.ability-mod {
+  font-size: 1.15em;
+  font-weight: 800;
+}
+
+.ability-score {
+  font-size: 0.75em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* Tabs + the panels under them */
+.tabbed {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.tab {
+  flex: 1 1 0;
+  width: auto; /* overrides the global button width */
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start; /* labels line up even when a tab has no shape under it */
+  gap: 8px;
+  padding: 12px 10px 8px;
+  font-size: 1em;
+  color: rgb(0, 251, 255);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+}
+
+.tab:hover {
+  transform: none;
+  box-shadow: none;
+  color: white;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tab.active {
+  color: white;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--gold);
+}
+
+/* The colored shapes under Actions, Bonus Actions, Reactions */
+.pips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pip {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.pip.circle   { background: #22c55e; border-radius: 50%; }
+.pip.triangle { background: #f59e0b; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.pip.square   { background: #a855f7; border-radius: 2px; }
+
+/* When no actions, bonus actions, or reactions are available then same shape, but just greyed out */
+.pip.spent {
+  opacity: 0.6;
+  filter: grayscale(1);
+}
+
+.tab-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 0 0 10px 10px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+/* Attack table */
+.entry-table {
   width: 100%;
+  border-collapse: collapse;
+  font-size: 1.15em;
+}
+
+.entry-table th {
+  position: sticky;
+  top: 0;
+  padding: 10px 12px;
   text-align: left;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  font-weight: 600;
+  white-space: nowrap;
+  color: white;
+  background: #690000; /* solid so rows don't show through while scrolling */
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.entry-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.entry-table th + th,
+.entry-table td + td {
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.entry-table .col-name {
+  font-weight: 700;
+}
+
+.entry-table .col-check {
+  color: #22c55e;
+  font-weight: 800;
+}
+
+.empty-row,
+.entry-table .empty-row td {
+  padding: 28px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.55);
+  border-left: none;
+}
+
+/* Features and Spells lists */
+.entry {
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.entry-name {
+  font-weight: 700;
+}
+
+.entry-detail {
+  margin-top: 4px;
+  font-size: 1em;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* Turn button */
+.turn-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.turn-btn {
+  width: auto; /* overrides the global button width */
+  min-width: 190px;
+  padding: 14px 28px;
+  font-size: 1.1em;
+  letter-spacing: 0.5px;
+  color: white;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* not their turn */
+.turn-btn.wait {
+  background: #b3261e;
+  cursor: not-allowed;
+}
+
+/* their turn */
+.turn-btn.go {
+  background: #1f9d4d;
+}
+
+.turn-btn.go:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), 0 0 16px rgba(34, 197, 94, 0.45);
+}
+
+/* disables the hover ability when it is not their turn */
+.turn-btn:disabled:hover {
+  transform: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* Mid-size screens: the console is narrower, so tighten the sheet to fit */
+@media (min-width: 1501px) and (max-width: 1850px) {
+  .console-body {
+    grid-template-columns: 230px 1fr 230px;
+  }
+  .ability {
+    width: 68px;
+    height: 68px;
+  }
+  .abilities {
+    gap: 4px;
+  }
+  .tab {
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 0.9em;
+  }
+  .tab-label {
+    white-space: nowrap;
+  }
+  .entry-table {
+    font-size: 0.9em;
+  }
+  .entry-table th,
+  .entry-table td {
+    padding: 8px 6px;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 1501px) and (max-width: 1699px) {
+  .ability {
+    width: 54px;
+    height: 54px;
+    font-size: 0.8em;
+  }
 }
 
 /* Applies sizes on smaller screens */

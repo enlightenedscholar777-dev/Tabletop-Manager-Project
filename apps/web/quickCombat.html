@@ -46,28 +46,61 @@
           </aside>
 
           <main class="center">
-            <!-- Player view -->
-            <section class="view" id="playerView" hidden>
+            <!-- Player view when it's not their turn -->
+            <section class="view" id="waitView" hidden>
               <div class="banner" id="legendaryBanner">
                 Reactions and Legendary Actions Available
               </div>
               <div class="creature-grid" id="creatureGrid"></div>
             </section>
 
-            <!-- DM view -->
-            <section class="view" id="dmView" hidden>
-              <div class="banner" id="dmCreatureName">—</div>
-              <div class="dm-stats">
-                <span>HP: <b id="dmHp">—</b></span>
-                <span>AC: <b id="dmAc">—</b></span>
+            <!-- DM view (whoever's turn it is) and Player view (only on their own turn) -->
+            <section class="view" id="sheetView" hidden>
+              <div class="banner sheet-title" id="sheetTitle">—</div>
+
+              <div class="sheet-stats">
+                <div class="vitals">
+                  <div>HP: <b id="sheetHp">—</b><span class="temp" id="sheetTempHp" hidden></span></div>
+                  <div>AC: <b id="sheetAc">—</b><span class="temp" id="sheetTempAc" hidden></span></div>
+                </div>
+
+                <div class="movement">
+                  <div class="movement-label">Movement</div>
+                  <div class="movement-value" id="sheetMovement">—</div>
+                </div>
+
+                <div class="abilities" id="abilities"></div>
               </div>
-              <div class="dm-resources">
-                <div class="resource">Actions Left: <b id="resActions">—</b></div>
-                <div class="resource">Bonus Actions Left: <b id="resBonus">—</b></div>
-                <div class="resource">Reactions Left: <b id="resReactions">—</b></div>
+
+              <div class="tabbed">
+                <div class="tabs" role="tablist">
+                  <button class="tab" role="tab" data-tab="actions">
+                    <span class="tab-label">Actions</span>
+                    <span class="pips" data-pips="actions"></span>
+                  </button>
+                  <button class="tab" role="tab" data-tab="bonusActions">
+                    <span class="tab-label">Bonus Actions</span>
+                    <span class="pips" data-pips="bonusActions"></span>
+                  </button>
+                  <button class="tab" role="tab" data-tab="reactions">
+                    <span class="tab-label">Reactions</span>
+                    <span class="pips" data-pips="reactions"></span>
+                  </button>
+                  <button class="tab" role="tab" data-tab="features">
+                    <span class="tab-label">Features</span>
+                  </button>
+                  <button class="tab" role="tab" data-tab="spells">
+                    <span class="tab-label">Spells</span>
+                  </button>
+                </div>
+                <div class="tab-panel" id="tabPanel" role="tabpanel"></div>
               </div>
-              <div class="action-list" id="actionList"></div>
             </section>
+
+            <!-- Turn button  -->
+            <div class="turn-bar">
+              <button class="turn-btn wait" id="turnBtn" disabled>Not your turn</button>
+            </div>
           </main>
 
           <!-- Event log (shared by both) -->
