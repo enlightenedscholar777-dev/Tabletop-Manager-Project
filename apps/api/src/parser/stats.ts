@@ -23,6 +23,7 @@ export interface Weapon {
 export interface MobPrototype {
     id: string;
     name: string;
+    role: "player" | "enemy";
 
     maxHp: number;
     armorClass: number;

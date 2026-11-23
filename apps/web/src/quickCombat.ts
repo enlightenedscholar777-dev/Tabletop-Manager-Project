@@ -3,6 +3,7 @@ import { connectCombat, type ConnectionStatus } from "./combatSocket.ts";
 // Types
 export type View = "dm" | "player";
 type TabId = "actions" | "bonusActions" | "reactions" | "features" | "spells";
+type ActionCategory = "actions" | "bonusActions" | "reactions";
 type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
 interface Resources {
@@ -35,6 +36,7 @@ interface Ammo {
 
 // One row in the Actions, Bonus Actions, Reactions table
 interface ActionEntry {
+  id?: string;
   name: string;
   ammo: Ammo | null;
   proficient: boolean | null;
@@ -43,6 +45,8 @@ interface ActionEntry {
   toHit: number | null;
   damage: string | null;        // 1d6+5
   damageType: string | null;
+  targetCount?: number;
+  attackCount?: number;
 }
 
 // One row in the Features, pells lists
@@ -169,6 +173,7 @@ const makeAction = (a: ActionInput): ActionEntry => {
   const x: Partial<ActionEntry> & { name: string } =
     typeof a === "string" ? { name: a } : a;
   return {
+    id: x.id,
     name: x.name,
     ammo: x.ammo ?? null,
     proficient: x.proficient ?? null,
@@ -177,6 +182,8 @@ const makeAction = (a: ActionInput): ActionEntry => {
     toHit: x.toHit ?? null,
     damage: x.damage ?? null,
     damageType: x.damageType ?? null,
+    targetCount: x.targetCount ?? 1,
+    attackCount: x.attackCount ?? 1,
   };
 };
 
@@ -386,9 +393,9 @@ function renderPips(c: Combatant | undefined): void {
   });
 }
 
-const ACTION_COLUMNS = ["Attack", "Ammo", "Proficiency", "Ability", "Range", "To Hit", "Damage", "Type"];
+const ACTION_COLUMNS = ["Attack", "Ammo", "Proficiency", "Ability", "Range", "To Hit", "Damage", "Type", ""];
 
-function actionTable(entries: ActionEntry[]): HTMLElement {
+function actionTable(entries: ActionEntry[], category: ActionCategory): HTMLElement {
   const table = el("table", "entry-table");
 
   const headRow = el("tr");
@@ -406,7 +413,7 @@ function actionTable(entries: ActionEntry[]): HTMLElement {
     body.append(row);
   }
 
-  entries.forEach((e) => {
+  entries.forEach((e, index) => {
     const row = el("tr");
     row.append(
       el("td", "col-name", e.name),
@@ -416,13 +423,81 @@ function actionTable(entries: ActionEntry[]): HTMLElement {
       el("td", "", show(e.range)),
       el("td", "", formatBonus(e.toHit)),
       el("td", "", show(e.damage)),
-      el("td", "", show(e.damageType))
+      el("td", "", show(e.damageType)),
     );
+
+    const useCell = el("td", "col-use");
+    const useButton = el("button", "use-action", "Use");
+    const active = getActive();
+    const remaining = active?.resources[category] ?? null;
+    useButton.disabled = !isMyTurn() || remaining === null || remaining <= 0;
+    useButton.title = useButton.disabled
+      ? remaining === 0
+        ? "No uses remaining"
+        : "This action is not available right now"
+      : `Use ${e.name}`;
+    useButton.addEventListener("click", () => submitCombatAction(category, index));
+    useCell.append(useButton);
+    row.append(useCell);
     body.append(row);
   });
 
   table.append(body);
   return table;
+}
+
+function chooseTargets(action: ActionEntry): string[] | null {
+  const living = state.combatants.filter((c) => c.hp === null || c.hp > 0);
+  const attacks = action.attackCount ?? 1;
+  const maximumTargets = action.targetCount ?? 1;
+  const choices = living.map((c) => `${c.id} (${c.name})`).join(", ");
+  const selected: string[] = [];
+
+  for (let i = 0; i < attacks; i++) {
+    const answer = window.prompt(
+      `Target for attack ${i + 1}/${attacks}. Choose an ID: ${choices}`,
+    );
+    if (answer === null) return null;
+    const target = living.find((c) => c.id === answer.trim());
+    if (!target) {
+      window.alert(`Unknown target: ${answer}`);
+      return null;
+    }
+    selected.push(target.id);
+  }
+
+  if (new Set(selected).size > maximumTargets) {
+    window.alert(`${action.name} can target at most ${maximumTargets} combatant(s).`);
+    return null;
+  }
+  return selected;
+}
+
+function submitCombatAction(category: ActionCategory, index: number): void {
+  const combatant = getActive();
+  if (!combatant || !isMyTurn()) return;
+
+  const entries = combatant[category];
+  const entry = entries[index];
+  const remaining = combatant.resources[category];
+  if (!entry || remaining === null || remaining <= 0) return;
+
+  const targets = chooseTargets(entry);
+  if (!targets) return;
+
+  if (category === "actions" && window.combat.onAttack) {
+    window.combat.onAttack(combatant.id, index, targets);
+    return;
+  }
+
+  // Demo fallback: keep the visual demo usable before the API is running.
+  combatant.resources[category] = remaining - 1;
+  addLogLine(`${combatant.name} uses ${entry.name}`);
+  render();
+}
+
+function addLogLine(line: string): void {
+  state.log.push(line);
 }
 
 function infoList(entries: InfoEntry[]): HTMLElement {
@@ -453,13 +528,13 @@ function renderTabPanel(c: Combatant | undefined): void {
 
   switch (activeTab) {
     case "actions":
-      panel.append(actionTable(c?.actions ?? []));
+      panel.append(actionTable(c?.actions ?? [], "actions"));
       break;
     case "bonusActions":
-      panel.append(actionTable(c?.bonusActions ?? []));
+      panel.append(actionTable(c?.bonusActions ?? [], "bonusActions"));
       break;
     case "reactions":
-      panel.append(actionTable(c?.reactions ?? []));
+      panel.append(actionTable(c?.reactions ?? [], "reactions"));
       break;
     case "features":
       panel.append(infoList(c?.features ?? []));
@@ -577,6 +652,8 @@ export interface CombatApi {
   render: () => void;
   update: (changes: StateInput) => void;
   addLog: (...lines: string[]) => void;
+  useAction: (category: ActionCategory, index: number) => void;
+  onAttack: ((combatantId: string, actionIndex: number, targetIds: string[]) => void) | null;
   getView: () => View | null;
   onEndTurn: ((combatantId: string) => void) | null;
   onViewChange: ((view: View) => void) | null;  // lets the server know which view this is
@@ -602,6 +679,10 @@ window.combat = {
     state.log.push(...lines);
     renderLog();
   },
+  useAction(category, index) {
+    submitCombatAction(category, index);
+  },
+  onAttack: null,
   getView: () => currentView, // also keeps currentView "used" for the compiler
   onEndTurn: null,
   onViewChange: null,

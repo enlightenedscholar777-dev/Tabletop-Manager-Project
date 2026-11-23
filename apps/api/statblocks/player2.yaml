@@ -2,6 +2,7 @@
 
 id: player2
 name: Ymara The Magnificent
+role: player
 maxHp: 16
 armorClass: 10
 speed: 40

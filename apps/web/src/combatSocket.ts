@@ -1,162 +1,171 @@
-// Live connection to the combat server (WebSocket).
-//
-// The server keeps the one true combat state and pushes every change to the
-// DM and all the players. This file only listens and calls window.combat, so
-// both views redraw together.
-//
-// It stays OFF unless a server address is given, so nothing changes until
-// the server exists. Turn it on with either:
-//   - the page address:   quickCombat.html?ws=ws://localhost:3000/combat
-//   - an env variable:    VITE_COMBAT_WS_URL=ws://localhost:3000/combat   (in apps/web/.env)
-//
-// Messages (all JSON)
-//   server -> browser
-//     { "type": "state", "state": { ...same shape as window.combat.update() } }
-//     { "type": "log",   "lines": ["P2 ends their turn"] }
-//   browser -> server
-//     { "type": "hello",   "view": "dm" | "player" }   (sent on connect and whenever the view changes)
-//     { "type": "endTurn", "combatantId": "p2" }
+// REST/SSE connection to the combat API.
+// The API owns combat state. This adapter fetches the initial snapshot, listens
+// for server-sent updates, and posts player actions back to the API.
 
 import type { CombatApi, StateInput, View } from "./quickCombat.ts";
 
-type ServerMessage =
-  | { type: "state"; state: StateInput }
-  | { type: "log"; lines: string[] };
-
-type ClientMessage =
-  | { type: "hello"; view: View }
-  | { type: "endTurn"; combatantId: string };
-
 export type ConnectionStatus = "off" | "connecting" | "live" | "offline";
 
-const RETRY_MIN_MS = 1000;
-const RETRY_MAX_MS = 15000;
-
-// Where is the server? (page address wins over the env variable)
-function getServerUrl(): string | null {
-  const fromPage = new URLSearchParams(window.location.search).get("ws");
-  const fromEnv: unknown = import.meta.env.VITE_COMBAT_WS_URL;
-  const raw = fromPage ?? (typeof fromEnv === "string" ? fromEnv : "");
-  if (!raw) return null;
-
-  try {
-    const url = new URL(raw);
-    // only real websocket addresses
-    return url.protocol === "ws:" || url.protocol === "wss:" ? url.href : null;
-  } catch {
-    return null;
-  }
+interface ApiCombatant {
+  id: string;
+  name: string;
+  team: string;
+  hp: number;
+  maxHp: number;
+  armorClass: number;
+  initiative: number;
+  remainingActions: number;
+  actions?: Array<{
+    id: string;
+    name: string;
+    attackBonus: number;
+    damageRoll: string;
+    targetCount: number;
+    attackCount: number;
+    ammo?: { current: number; max: number } | null;
+  }>;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null;
+interface ApiState {
+  round: number;
+  activeCombatantId: string | null;
+  combatants: ApiCombatant[];
+  log?: string[];
+}
 
-// Never trust data coming over the network: check it before it reaches the screen
-function parseMessage(data: unknown): ServerMessage | null {
-  if (typeof data !== "string") return null;
+function apiUrl(): string {
+  const fromPage = new URLSearchParams(window.location.search).get("api");
+  return (fromPage || (import.meta.env.VITE_COMBAT_API_URL as string | undefined)
+    || "http://127.0.0.1:3001").replace(/\/$/, "");
+}
 
-  let msg: unknown;
-  try {
-    msg = JSON.parse(data);
-  } catch {
-    return null;
-  }
-  if (!isObject(msg)) return null;
+function viewerId(): string | null {
+  return new URLSearchParams(window.location.search).get("playerId");
+}
 
-  if (msg.type === "state" && isObject(msg.state)) {
-    const state = msg.state;
-    // every combatant needs at least an id and a name
-    if (state.combatants !== undefined) {
-      if (!Array.isArray(state.combatants)) return null;
-      const ok = state.combatants.every(
-        (c: unknown) => isObject(c) && typeof c.id === "string" && typeof c.name === "string"
-      );
-      if (!ok) return null;
-    }
-    return { type: "state", state: state as StateInput };
-  }
+function toStateInput(apiState: ApiState): StateInput {
+  return {
+    round: apiState.round,
+    activeId: apiState.activeCombatantId,
+    viewerId: viewerId(),
+    log: apiState.log ?? [],
+    combatants: apiState.combatants.map((c) => ({
+      id: c.id,
+      name: c.name,
+      type: c.team === "bad" ? "monster" : "player",
+      initiative: c.initiative,
+      hp: c.hp,
+      maxHp: c.maxHp,
+      ac: c.armorClass,
+      movement: { current: null, max: null },
+      resources: { actions: c.remainingActions, bonusActions: null, reactions: null },
+      actions: (c.actions ?? []).map((a) => ({
+        name: a.name,
+        ammo: a.ammo ?? null,
+        proficient: null,
+        ability: null,
+        range: null,
+        toHit: a.attackBonus,
+        damage: a.damageRoll,
+        damageType: null,
+        targetCount: a.targetCount,
+        attackCount: a.attackCount,
+        id: a.id,
+      })),
+    })),
+  };
+}
 
-  if (
-    msg.type === "log" &&
-    Array.isArray(msg.lines) &&
-    msg.lines.every((l: unknown) => typeof l === "string")
-  ) {
-    return { type: "log", lines: msg.lines as string[] };
-  }
-
-  return null;
+async function readState(api: CombatApi, base: string): Promise<void> {
+  const response = await fetch(`${base}/api/combat`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Combat API returned ${response.status}`);
+  api.update(toStateInput(await response.json() as ApiState));
 }
 
 export function connectCombat(api: CombatApi): boolean {
-  const url = getServerUrl();
-  if (!url) return false; // no server configured, stay offline
-
-  let socket: WebSocket | null = null;
-  let retryMs = RETRY_MIN_MS;
-  let retryTimer: number | undefined;
+  const base = apiUrl();
+  let events: EventSource | null = null;
+  let stopped = false;
 
   const setStatus = (status: ConnectionStatus): void => {
     api.connection = status;
-    document.body.dataset.connection = status; // handy for styling later
+    document.body.dataset.connection = status;
   };
 
-  const send = (msg: ClientMessage): boolean => {
-    if (socket?.readyState !== WebSocket.OPEN) return false;
-    socket.send(JSON.stringify(msg));
-    return true;
-  };
-
-  function open(): void {
-    setStatus("connecting");
-    const ws = new WebSocket(url as string);
-    socket = ws;
-
-    ws.addEventListener("open", () => {
-      retryMs = RETRY_MIN_MS;
-      setStatus("live");
-      const view = api.getView();
-      if (view) send({ type: "hello", view });
-    });
-
-    ws.addEventListener("message", (event: MessageEvent<unknown>) => {
-      const msg = parseMessage(event.data);
-      if (!msg) {
-        console.warn("[combat] ignored a message it didn't understand");
-        return;
-      }
-      if (msg.type === "state") api.update(msg.state);
-      else api.addLog(...msg.lines);
-    });
-
-    ws.addEventListener("close", () => {
-      setStatus("offline");
-      // try again, waiting a little longer each time (up to 15 seconds)
-      retryTimer = window.setTimeout(open, retryMs);
-      retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
-    });
-
-    // an error is always followed by "close", which handles the retry
-    ws.addEventListener("error", () => ws.close());
-  }
-
-  // End Turn goes to the server. The server decides what happens and sends
-  // the new state back, so the screen only changes when the server says so.
-  api.onEndTurn = (combatantId) => {
-    if (!send({ type: "endTurn", combatantId })) {
-      console.warn("[combat] not connected, End Turn was not sent");
+  const applyCommandResponse = async (response: Response): Promise<void> => {
+    const result = await response.json() as {
+      state?: ApiState;
+      error?: string;
+    };
+    if (!response.ok) {
+      console.warn("[combat] command was rejected", result.error ?? response.status);
+      return;
     }
+    // Update immediately from the command response. SSE will send the same
+    // authoritative snapshot to every connected client shortly afterward.
+    if (result.state) api.update(toStateInput(result.state));
   };
 
-  // Tell the server which view this screen is (so it can send the right data)
-  api.onViewChange = (view) => {
-    send({ type: "hello", view });
+  api.onEndTurn = (combatantId) => {
+    void fetch(`${base}/api/combat/end-turn`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actorId: combatantId }),
+    }).then(applyCommandResponse)
+      .catch((error: unknown) => console.warn("[combat] end turn failed", error));
   };
 
-  window.addEventListener("beforeunload", () => {
-    window.clearTimeout(retryTimer);
-    socket?.close();
+  api.onAttack = (combatantId, actionIndex, targetIds) => {
+    const combatant = api.state.combatants.find((c) => c.id === combatantId);
+    const action = combatant?.actions[actionIndex];
+    if (!action) return;
+
+    void fetch(`${base}/api/combat/actions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "attack",
+        actorId: combatantId,
+        action: {
+          id: action.id ?? `action:${action.name}`,
+          name: action.name,
+          attackBonus: action.toHit ?? 0,
+          damageRoll: action.damage ?? "0",
+          targetCount: action.targetCount ?? 1,
+          attackCount: action.attackCount ?? 1,
+          ammo: action.ammo,
+        },
+        targetIds,
+      }),
+    }).then(applyCommandResponse)
+      .catch((error: unknown) => console.warn("[combat] attack failed", error));
+  };
+
+  void readState(api, base).catch((error: unknown) => {
+    console.warn("[combat] unable to read combat API", error);
+    setStatus("offline");
   });
 
-  open();
+  events = new EventSource(`${base}/api/combat/events`);
+  events.addEventListener("open", () => setStatus("live"));
+  events.addEventListener("combat.updated", (event) => {
+    try {
+      api.update(toStateInput(JSON.parse((event as MessageEvent<string>).data) as ApiState));
+    } catch (error) {
+      console.warn("[combat] ignored invalid SSE update", error);
+    }
+  });
+  events.addEventListener("error", () => {
+    if (!stopped) setStatus("offline");
+  });
+
+  api.onViewChange = (_view: View) => undefined;
+  window.addEventListener("beforeunload", () => {
+    stopped = true;
+    events?.close();
+  }, { once: true });
+  setStatus("connecting");
   return true;
 }
+
+

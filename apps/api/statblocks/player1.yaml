@@ -1,5 +1,6 @@
 id: player1
 name: Drothgar The Great
+role: player
 maxHp: 22
 armorClass: 8
 speed: 30

@@ -1,10 +1,36 @@
 import type { Mob } from "./parser/mob.js";
 import { randomUUID } from "node:crypto";
-import { applyOverride, isHit, parseDecision } from "./dmApproval.js";
+import { parseDecision } from "./dmApproval.js";
+import { rollDice, type DiceRoller } from "./dice.js";
+
+export interface CombatAction {
+    id: string;
+    name: string;
+    attackBonus: number;
+    damageRoll: string;
+    targetCount: number;
+    attackCount: number;
+    ammo?: { current: number; max: number } | null;
+}
+
+export interface AttackRequest {
+    action: CombatAction;
+    targetIds: string[];
+}
+
+export interface AttackPreview {
+    targetId: string;
+    targetArmorClass: number;
+    naturalRoll: number;
+    totalRoll: number;
+    hit: boolean;
+    critical: boolean;
+    damage: number;
+}
 
 type PendingAction =
-    | { id: string; type: "attack"; actorId: string; targetId: string;
-        targetArmorClass: number; roll: number; hit: boolean; damage: number }
+    | { id: string; type: "attack"; actorId: string; request: AttackRequest;
+        attacks: AttackPreview[] }
     | { id: string; type: "end-turn"; actorId: string };
 
 export type CombatResult = "won" | "lost" | "incomplete";
@@ -13,6 +39,13 @@ export type TurnCallback = (fighter: Mob) => Promise<TurnResult>;
 
 export function isInvalid(mob: Mob): boolean {
     return mob.currentHp <= 0;
+}
+
+function attackBonusFromExpression(expression: string): number {
+    const match = expression.trim().match(/^[^+\-]+\s*([+-])\s*(\d+)$/);
+    if (!match) return 0;
+    const value = Number(match[2]);
+    return match[1] === "-" ? -value : value;
 }
 
 export class CombatError extends Error {
@@ -27,11 +60,15 @@ export class CombatSim {
     private turnIndex = 0;
     private round = 1;
     private pendingAction: PendingAction | null = null;
+    private readonly ammo = new Map<string, number>();
+    private readonly log: string[] = [];
 
     constructor(
         fighters: readonly Mob[],
         private readonly playerTeam = "players",
         private readonly enemyTeam = "enemies",
+        private readonly autoApprove = true,
+        private readonly roll: DiceRoller = rollDice,
     ) {
         this.order = [...fighters].sort((a, b) => (b.initiative ?? 0) - (a.initiative ?? 0));
         this.byId = new Map(this.order.map(mob => [mob.instanceId, mob]));
@@ -79,7 +116,20 @@ export class CombatSim {
             round: this.round,
             activeCombatantId: result === null ? this.order[this.turnIndex]!.instanceId : null,
             pendingAction: this.pendingAction ? { ...this.pendingAction } : null,
+            log: [...this.log],
             combatants: this.order.map(mob => ({
+                actions: (() => {
+                    const attack = mob.getAttack();
+                    return [{
+                        id: `attack:${mob.instanceId}`,
+                        name: attack.name,
+                        attackBonus: attackBonusFromExpression(attack.attackRoll),
+                        damageRoll: attack.damageRoll,
+                        targetCount: 1,
+                        attackCount: 1,
+                        ammo: null,
+                    }];
+                })(),
                 id: mob.instanceId,
                 name: mob.prototype.name,
                 team: mob.team,
@@ -102,34 +152,81 @@ export class CombatSim {
         return fighter;
     }
 
-    attack(actorId: string, targetId: string) {
+    attack(actorId: string, request: AttackRequest) {
         const fighter = this.requireTurn(actorId);
-        const target = this.byId.get(targetId);
-        if (!target || isInvalid(target) || target.team === fighter.team) {
-            throw new CombatError("Target must be a living enemy combatant.", 400);
+        const { action, targetIds } = request;
+        if (!action.id || !action.name || !Number.isInteger(action.attackBonus)
+            || !action.damageRoll || !Number.isInteger(action.targetCount)
+            || !Number.isInteger(action.attackCount)
+            || action.targetCount < 1 || action.attackCount < 1) {
+            throw new CombatError("Invalid attack action.", 400);
         }
         if ((fighter.remainingActions ?? 0) <= 0) {
             throw new CombatError("No actions remaining.", 409);
         }
 
-        // Reuse Mob's equipped weapon (or base attack) and roll on the server.
-        const roll = fighter.rollAttack();
-        const hit = isHit(roll, target.armorClass);
-        const rolledDamage = Math.max(0, fighter.rollDamage());
+        if (targetIds.length !== action.attackCount) {
+            throw new CombatError(`Expected ${action.attackCount} target selections.`, 400);
+        }
+        if (new Set(targetIds).size > action.targetCount) {
+            throw new CombatError(`This action can target at most ${action.targetCount} combatants.`, 400);
+        }
+
+        const ammoKey = `${actorId}:${action.id}`;
+        const currentAmmo = this.ammo.get(ammoKey) ?? action.ammo?.current ?? null;
+        if (currentAmmo !== null && currentAmmo < action.attackCount) {
+            throw new CombatError("Not enough ammunition.", 409);
+        }
+
+        const attacks = targetIds.map((targetId): AttackPreview => {
+            const target = this.byId.get(targetId);
+            if (!target || isInvalid(target)) {
+                throw new CombatError("Every target must be a living combatant.", 400);
+            }
+
+            const naturalRoll = this.roll("1d20");
+            const totalRoll = naturalRoll + action.attackBonus;
+            const critical = naturalRoll === 20;
+            const hit = critical || (naturalRoll !== 1 && totalRoll >= target.armorClass);
+            const damage = hit
+                ? this.rollDamage(action.damageRoll, critical)
+                : 0;
+            return {
+                targetId,
+                targetArmorClass: target.armorClass,
+                naturalRoll,
+                totalRoll,
+                hit,
+                critical,
+                damage,
+            };
+        });
+
         this.pendingAction = {
-            id: randomUUID(), type: "attack", actorId, targetId,
-            targetArmorClass: target.armorClass, roll, hit, damage: rolledDamage,
+            id: randomUUID(), type: "attack", actorId, request, attacks,
         };
 
-        return {
-            action: { ...this.pendingAction },
-            state: this.getState(),
-        };
+        if (this.autoApprove) {
+            return this.decide(this.pendingAction.id, { type: "approve" });
+        }
+        return { action: { ...this.pendingAction }, state: this.getState() };
+    }
+
+    private rollDamage(expression: string, critical: boolean): number {
+        const normal = Math.max(0, this.roll(expression));
+        if (!critical) return normal;
+
+        const die = expression.match(/(?:^|[+])\s*(?:\d+\s*[*x]\s*)?(\d+)\s*d\s*(\d+)/i);
+        if (!die) return normal;
+        return normal + this.roll(`1d${die[2]}`);
     }
 
     endTurn(actorId: string) {
         this.requireTurn(actorId);
         this.pendingAction = { id: randomUUID(), type: "end-turn", actorId };
+        if (this.autoApprove) {
+            return this.decide(this.pendingAction.id, { type: "approve" });
+        }
         return this.getState();
     }
 
@@ -151,19 +248,37 @@ export class CombatSim {
         const fighter = this.byId.get(pending.actorId)!;
         let action = { ...pending };
         if (pending.type === "attack") {
-            const attack = decision.type === "override"
-                ? applyOverride({
-                    attackerName: pending.actorId, targetName: pending.targetId,
-                    targetArmorClass: pending.targetArmorClass,
-                    roll: pending.roll, hit: pending.hit, damage: pending.damage,
-                }, decision.roll, decision.damage)
-                : pending;
-            const damage = attack.hit ? attack.damage : 0;
-            const target = this.byId.get(pending.targetId)!;
-            target.currentHp = Math.max(0, target.currentHp - damage);
+            if (decision.type === "override") {
+                throw new CombatError("Attack overrides for multi-attack previews are not implemented yet.", 400);
+            }
+            for (const attack of pending.attacks) {
+                const target = this.byId.get(attack.targetId)!;
+                const actorName = fighter.prototype.name;
+                const targetName = target.prototype.name;
+                const rollText = attack.critical
+                    ? `${attack.naturalRoll} (critical)`
+                    : `${attack.naturalRoll} + ${pending.request.action.attackBonus} = ${attack.totalRoll}`;
+                this.log.push(`${actorName} attacks ${targetName} with ${pending.request.action.name}`);
+                this.log.push(`${actorName} rolls ${rollText}`);
+
+                if (attack.hit) {
+                    target.currentHp = Math.max(0, target.currentHp - attack.damage);
+                    this.log.push(`${actorName} hits ${targetName}!`);
+                    this.log.push(`${actorName} deals ${attack.damage} damage to ${targetName}.`);
+                    if (isInvalid(target)) this.log.push(`${targetName} is defeated.`);
+                } else {
+                    this.log.push(`${actorName} misses ${targetName}.`);
+                }
+            }
             fighter.remainingActions! -= 1;
-            action = { ...pending, roll: attack.roll, hit: attack.hit, damage };
+            const { action: attackAction } = pending.request;
+            if (attackAction.ammo) {
+                const ammoKey = `${pending.actorId}:${attackAction.id}`;
+                const current = this.ammo.get(ammoKey) ?? attackAction.ammo.current;
+                this.ammo.set(ammoKey, current - pending.attacks.length);
+            }
         } else {
+            this.log.push(`${fighter.prototype.name} ends their turn.`);
             fighter.remainingActions = 0;
         }
         this.pendingAction = null;

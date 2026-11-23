@@ -34,7 +34,12 @@ export class Mob {
         return this.roll(this.getAttack().damageRoll);
     }
 
+    rollExpression(expression: string): number {
+        return this.roll(expression);
+    }
+
     get armorClass(): number {
         return this.prototype.armorClass;
     }
 }
+
