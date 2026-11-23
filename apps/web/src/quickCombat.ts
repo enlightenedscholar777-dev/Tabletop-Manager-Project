@@ -1,47 +1,134 @@
-// Types 
-type View = "dm" | "player";
+import { connectCombat, type ConnectionStatus } from "./combatSocket.ts";
+
+// Types
+export type View = "dm" | "player";
+type TabId = "actions" | "bonusActions" | "reactions" | "features" | "spells";
+type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
 interface Resources {
-  actions: number | null;
+  actions: number | null;       // how many are left this turn
   bonusActions: number | null;
   reactions: number | null;
+}
+
+// Mod is optional, if only the score is known, the mod is worked out from it
+interface Ability {
+  score?: number | null;
+  mod?: number | null;
+}
+type Abilities = Partial<Record<AbilityKey, Ability>>;
+
+interface CharClass {
+  name: string;
+  level: number;
+}
+
+interface Movement {
+  current: number | null;
+  max: number | null;
+}
+
+interface Ammo {
+  current: number;
+  max: number;
+}
+
+// One row in the Actions, Bonus Actions, Reactions table
+interface ActionEntry {
+  name: string;
+  ammo: Ammo | null;
+  proficient: boolean | null;
+  ability: string | null;       // STR, DEX...
+  range: string | null;         // melee, 60/120 ft
+  toHit: number | null;
+  damage: string | null;        // 1d6+5
+  damageType: string | null;
+}
+
+// One row in the Features, pells lists
+interface InfoEntry {
+  name: string;
+  detail: string | null;
 }
 
 interface Combatant {
   id: string;
   name: string;
   type: "player" | "monster";
+  classes: CharClass[];           // empty for most monsters
   initiative: number | null;
   hp: number | null;
   maxHp: number | null;
+  tempHp: number | null;
   ac: number | null;
-  actions: string[];          // DM view action list (attack, spell, etc)
+  tempAc: number | null;          // temp. AC boosts
+  movement: Movement;
+  abilities: Abilities | null;
   resources: Resources;
-  creatureActions: string[];  // shown on the monster's card in Player view
+  actions: ActionEntry[];
+  bonusActions: ActionEntry[];
+  reactions: ActionEntry[];
+  features: InfoEntry[];
+  spells: InfoEntry[];
+  creatureActions: string[];      // shown on the monster's card on the waiting screen
 }
 
 interface CombatState {
   round: number | null;
-  activeId: string | null;    // id of the combatant whose turn it is
+  activeId: string | null;        // id of the combatant whose turn it is
+  viewerId: string | null;        // id of the combatant this screen's player controls
   combatants: Combatant[];
   log: string[];
   legendaryNote: string | null;
 }
 
+// What update() accepts. Only id and name are required, everything else gets
+// a default so half-filled data can't break the screen. Actions can also just
+// be plain strings (they become a row with only a name).
+type ActionInput = string | (Partial<ActionEntry> & { name: string });
+type InfoInput = string | (Partial<InfoEntry> & { name: string });
+
+type CombatantInput = { id: string; name: string } & Partial<
+  Omit<
+    Combatant,
+    | "id"
+    | "name"
+    | "resources"
+    | "movement"
+    | "actions"
+    | "bonusActions"
+    | "reactions"
+    | "features"
+    | "spells"
+  >
+> & {
+    resources?: Partial<Resources>;
+    movement?: Partial<Movement>;
+    actions?: ActionInput[];
+    bonusActions?: ActionInput[];
+    reactions?: ActionInput[];
+    features?: InfoInput[];
+    spells?: InfoInput[];
+  };
+
+export type StateInput = Partial<Omit<CombatState, "combatants">> & {
+  combatants?: CombatantInput[];
+};
+
 // Shared state, both views read from this
-// once we get the data you should just need to 
-// call render() so both views update together (haven't tested this yet)
 const state: CombatState = {
   round: null,
   activeId: null,
+  viewerId: null,
   combatants: [],
   log: [],
   legendaryNote: null,
 };
 
 let currentView: View | null = null;
+let activeTab: TabId = "actions";
 
-// some helper functions  
+// Some helper functions
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -59,7 +146,7 @@ function getEl<T extends HTMLElement>(id: string): T {
   return node as T;
 }
 
-// Shows — until a values are available
+// Shows — until a value is available
 const show = (v: string | number | null | undefined): string =>
   v === null || v === undefined || v === "" ? "—" : String(v);
 
@@ -69,13 +156,118 @@ const formatHp = (c: Combatant | undefined): string => {
   return c.maxHp !== null ? `${show(c.hp)}/${show(c.maxHp)}` : show(c.hp);
 };
 
+// +7, +0, -1 (used for to-hit)
+const formatBonus = (n: number | null): string =>
+  n === null ? "—" : n >= 0 ? `+${n}` : String(n);
+
+// +5, 0, -1 (used on the ability diamonds, a 0 modifier is just "0")
+const formatMod = (n: number | null): string =>
+  n === null ? "—" : n > 0 ? `+${n}` : String(n);
+
+// Turns missing/partial data into a full Combatant
+const makeAction = (a: ActionInput): ActionEntry => {
+  const x: Partial<ActionEntry> & { name: string } =
+    typeof a === "string" ? { name: a } : a;
+  return {
+    name: x.name,
+    ammo: x.ammo ?? null,
+    proficient: x.proficient ?? null,
+    ability: x.ability ?? null,
+    range: x.range ?? null,
+    toHit: x.toHit ?? null,
+    damage: x.damage ?? null,
+    damageType: x.damageType ?? null,
+  };
+};
+
+const makeInfo = (a: InfoInput): InfoEntry => {
+  const x: Partial<InfoEntry> & { name: string } =
+    typeof a === "string" ? { name: a } : a;
+  return { name: x.name, detail: x.detail ?? null };
+};
+
+function makeCombatant(i: CombatantInput): Combatant {
+  return {
+    id: i.id,
+    name: i.name,
+    type: i.type ?? "monster",
+    classes: i.classes ?? [],
+    initiative: i.initiative ?? null,
+    hp: i.hp ?? null,
+    maxHp: i.maxHp ?? null,
+    tempHp: i.tempHp ?? null,
+    ac: i.ac ?? null,
+    tempAc: i.tempAc ?? null,
+    movement: {
+      current: i.movement?.current ?? null,
+      max: i.movement?.max ?? null,
+    },
+    abilities: i.abilities ?? null,
+    resources: {
+      actions: i.resources?.actions ?? null,
+      bonusActions: i.resources?.bonusActions ?? null,
+      reactions: i.resources?.reactions ?? null,
+    },
+    actions: (i.actions ?? []).map(makeAction),
+    bonusActions: (i.bonusActions ?? []).map(makeAction),
+    reactions: (i.reactions ?? []).map(makeAction),
+    features: (i.features ?? []).map(makeInfo),
+    spells: (i.spells ?? []).map(makeInfo),
+    creatureActions: i.creatureActions ?? [],
+  };
+}
+
+// Whoever's turn it is and whoever is the one looking at the screen (dm or player)
+const getActive = (): Combatant | undefined =>
+  state.combatants.find((c) => c.id === state.activeId);
+
+// Player view: it's their turn when the active combatant is the one they control.
+// DM view: the DM runs the monsters, so it's their turn when a monster is active.
+function isMyTurn(): boolean {
+  const active = getActive();
+  if (!active) return false;
+  if (currentView === "dm") return active.type === "monster";
+  if (currentView === "player") return active.id === state.viewerId;
+  return false;
+}
+
 // Element refs
 const consoleEmpty = getEl<HTMLDivElement>("consoleEmpty");
 const consoleBody = getEl<HTMLDivElement>("consoleBody");
-const playerView = getEl<HTMLElement>("playerView");
-const dmView = getEl<HTMLElement>("dmView");
+const waitView = getEl<HTMLElement>("waitView");
+const sheetView = getEl<HTMLElement>("sheetView");
 
-// Renderers
+// Tracker (left side of the screen)
+// HP bar color depends on how much HP is left
+function hpTier(ratio: number): string {
+  if (ratio >= 0.9) return "hp-full";
+  if (ratio >= 0.65) return "hp-high";
+  if (ratio >= 0.4) return "hp-mid";
+  if (ratio >= 0.2) return "hp-low";
+  return "hp-crit";
+}
+
+function hpBar(c: Combatant): HTMLElement {
+  const bar = el("span", "hp-bar");
+  if (c.hp === null || c.maxHp === null || c.maxHp <= 0) {
+    bar.classList.add("unknown");
+    bar.title = "HP unknown";
+    return bar;
+  }
+
+  const ratio = Math.min(1, Math.max(0, c.hp / c.maxHp));
+  const fill = el("span", `hp-fill ${hpTier(ratio)}`);
+  // tiny sliver stays visible as long as they are still alive
+  fill.style.width = `${Math.max(ratio * 100, c.hp > 0 ? 6 : 0)}%`;
+
+  bar.title = formatHp(c);
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", `HP ${formatHp(c)}`);
+  bar.append(fill);
+  return bar;
+}
+
+// Player sees HP bars, DM see the numbers
 function renderTracker(): void {
   getEl("roundLabel").textContent = `Round ${show(state.round)}`;
 
@@ -86,16 +278,20 @@ function renderTracker(): void {
     const row = el("div", "tracker-row");
     if (c.id === state.activeId) row.classList.add("active");
 
+    const name = el("span", "tracker-name", show(c.name));
+    name.title = c.name;
+
     row.append(
-      el("span", "", show(c.name)),
+      name,
       el("span", "", show(c.initiative)),
-      el("span", "", formatHp(c)),
+      currentView === "dm" ? el("span", "", formatHp(c)) : hpBar(c),
       el("span", "", show(c.ac))
     );
     rows.append(row);
   });
 }
 
+// Event log (right side of the screen)
 function renderLog(): void {
   const rows = getEl("logRows");
   rows.replaceChildren();
@@ -103,7 +299,8 @@ function renderLog(): void {
   rows.scrollTop = rows.scrollHeight;
 }
 
-function renderPlayerView(): void {
+// Waiting screen (player view when it's not their turn)
+function renderWaitView(): void {
   getEl("legendaryBanner").textContent =
     state.legendaryNote ?? "Reactions and Legendary Actions Available";
 
@@ -127,31 +324,202 @@ function renderPlayerView(): void {
   }
 }
 
-function renderDmView(): void {
-  const active = state.combatants.find((c) => c.id === state.activeId);
+// Character sheet (DM view always, player view on their turn)
+const ABILITIES: { key: AbilityKey; label: string }[] = [
+  { key: "str", label: "STR" },
+  { key: "dex", label: "DEX" },
+  { key: "con", label: "CON" },
+  { key: "int", label: "INT" },
+  { key: "wis", label: "WIS" },
+  { key: "cha", label: "CHA" },
+];
 
-  getEl("dmCreatureName").textContent = show(active?.name);
-  getEl("dmHp").textContent =
-    active && active.maxHp !== null
-      ? `${show(active.hp)} / ${show(active.maxHp)}`
-      : show(active?.hp);
-  getEl("dmAc").textContent = show(active?.ac);
+// The shapes under each tab shows how many of that resource are left
+const PIP_SHAPE: Record<keyof Resources, string> = {
+  actions: "circle",
+  bonusActions: "triangle",
+  reactions: "square",
+};
+const MAX_PIPS = 6;
 
-  getEl("resActions").textContent = show(active?.resources.actions);
-  getEl("resBonus").textContent = show(active?.resources.bonusActions);
-  getEl("resReactions").textContent = show(active?.resources.reactions);
+function renderAbilities(abilities: Abilities | null | undefined): void {
+  const wrap = getEl("abilities");
+  wrap.replaceChildren();
 
-  const list = getEl("actionList");
-  list.replaceChildren();
-  (active?.actions ?? []).forEach((a) => list.append(el("button", "action-item", a)));
+  ABILITIES.forEach(({ key, label }) => {
+    const ab = abilities?.[key];
+    const score = ab?.score ?? null;
+    // D&D rule: mod = (score - 10) / 2, rounded down
+    const mod = ab?.mod ?? (score !== null ? Math.floor((score - 10) / 2) : null);
+
+    const diamond = el("div", "ability");
+    diamond.append(
+      el("span", "ability-label", label),
+      el("span", "ability-mod", formatMod(mod)),
+      el("span", "ability-score", show(score))
+    );
+    wrap.append(diamond);
+  });
 }
 
-// refresh everything from state when entry
+// Fills (or hides) the "+X temp hp" and "+X temp boosts" text
+function setTemp(id: string, value: number | null | undefined, label: string): void {
+  const node = getEl(id);
+  const has = value !== null && value !== undefined && value > 0;
+  node.hidden = !has;
+  node.textContent = has ? `+${value} ${label}` : "";
+}
+
+function renderPips(c: Combatant | undefined): void {
+  document.querySelectorAll<HTMLElement>(".pips").forEach((box) => {
+    const key = box.dataset.pips as keyof Resources;
+    const left = c?.resources[key] ?? null;
+    box.replaceChildren();
+
+    const count = left === null ? 0 : Math.min(Math.max(left, 0), MAX_PIPS);
+    // when no actions etc. left or unknown then one faded shape so the tab doesn't look empty
+    const total = Math.max(count, 1);
+    for (let i = 0; i < total; i++) {
+      box.append(el("span", `pip ${PIP_SHAPE[key]}${count === 0 ? " spent" : ""}`));
+    }
+    box.title = left === null ? "" : `${left} left`;
+  });
+}
+
+const ACTION_COLUMNS = ["Attack", "Ammo", "Proficiency", "Ability", "Range", "To Hit", "Damage", "Type"];
+
+function actionTable(entries: ActionEntry[]): HTMLElement {
+  const table = el("table", "entry-table");
+
+  const headRow = el("tr");
+  ACTION_COLUMNS.forEach((t) => headRow.append(el("th", "", t)));
+  const head = el("thead");
+  head.append(headRow);
+  table.append(head);
+
+  const body = el("tbody");
+  if (entries.length === 0) {
+    const row = el("tr", "empty-row");
+    const cell = el("td", "", "Nothing here yet");
+    cell.colSpan = ACTION_COLUMNS.length;
+    row.append(cell);
+    body.append(row);
+  }
+
+  entries.forEach((e) => {
+    const row = el("tr");
+    row.append(
+      el("td", "col-name", e.name),
+      el("td", "", e.ammo ? `${e.ammo.current}/${e.ammo.max}` : "—"),
+      el("td", "col-check", e.proficient ? "✓" : ""),
+      el("td", "", show(e.ability)),
+      el("td", "", show(e.range)),
+      el("td", "", formatBonus(e.toHit)),
+      el("td", "", show(e.damage)),
+      el("td", "", show(e.damageType))
+    );
+    body.append(row);
+  });
+
+  table.append(body);
+  return table;
+}
+
+function infoList(entries: InfoEntry[]): HTMLElement {
+  const list = el("div", "entry-list");
+  if (entries.length === 0) {
+    list.append(el("div", "empty-row", "Nothing here yet"));
+    return list;
+  }
+
+  entries.forEach((e) => {
+    const item = el("div", "entry");
+    item.append(el("div", "entry-name", e.name));
+    if (e.detail) item.append(el("div", "entry-detail", e.detail));
+    list.append(item);
+  });
+  return list;
+}
+
+function renderTabPanel(c: Combatant | undefined): void {
+  const panel = getEl("tabPanel");
+  panel.replaceChildren();
+
+  document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
+    const on = tab.dataset.tab === activeTab;
+    tab.classList.toggle("active", on);
+    tab.setAttribute("aria-selected", String(on));
+  });
+
+  switch (activeTab) {
+    case "actions":
+      panel.append(actionTable(c?.actions ?? []));
+      break;
+    case "bonusActions":
+      panel.append(actionTable(c?.bonusActions ?? []));
+      break;
+    case "reactions":
+      panel.append(actionTable(c?.reactions ?? []));
+      break;
+    case "features":
+      panel.append(infoList(c?.features ?? []));
+      break;
+    case "spells":
+      panel.append(infoList(c?.spells ?? []));
+      break;
+  }
+}
+
+function renderSheet(c: Combatant | undefined): void {
+  const classes = (c?.classes ?? []).map((k) => `${k.name} ${k.level}`).join(" / ");
+  getEl("sheetTitle").textContent = c ? (classes ? `${c.name}, ${classes}` : c.name) : "—";
+
+  getEl("sheetHp").textContent = formatHp(c);
+  setTemp("sheetTempHp", c?.tempHp, "temp hp");
+  getEl("sheetAc").textContent = show(c?.ac);
+  setTemp("sheetTempAc", c?.tempAc, "temp boosts");
+
+  const mv = c?.movement;
+  getEl("sheetMovement").textContent =
+    mv && (mv.current !== null || mv.max !== null)
+      ? `${show(mv.current)}/${show(mv.max)} ft`
+      : "—";
+
+  renderAbilities(c?.abilities);
+  renderPips(c);
+  renderTabPanel(c);
+}
+
+// Decides what shows in the middle of the console
+function renderCenter(): void {
+  const sheetVisible =
+    currentView === "dm" || (currentView === "player" && isMyTurn());
+  const waitVisible = currentView === "player" && !sheetVisible;
+
+  sheetView.hidden = !sheetVisible;
+  waitView.hidden = !waitVisible;
+
+  if (sheetVisible) renderSheet(getActive());
+  if (waitVisible) renderWaitView();
+}
+
+// Turn button: red "Not your turn" or green "End Turn"
+function renderTurnButton(): void {
+  const btn = getEl<HTMLButtonElement>("turnBtn");
+  const mine = isMyTurn();
+
+  btn.textContent = mine ? "End Turn" : "Not your turn";
+  btn.disabled = !mine;
+  btn.classList.toggle("go", mine);
+  btn.classList.toggle("wait", !mine);
+}
+
+// Refreshes everything from state
 function render(): void {
   renderTracker();
   renderLog();
-  renderPlayerView();
-  renderDmView();
+  renderCenter();
+  renderTurnButton();
 }
 
 // Switching views
@@ -160,12 +528,13 @@ function setView(view: View): void {
 
   consoleEmpty.hidden = true;
   consoleBody.hidden = false;
-  playerView.hidden = view !== "player";
-  dmView.hidden = view !== "dm";
 
   document.querySelectorAll<HTMLButtonElement>(".view-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === view);
   });
+
+  render(); // the tracker and the middle both depend on which view this is
+  window.combat.onViewChange?.(view); 
 }
 
 document.querySelectorAll<HTMLButtonElement>(".view-btn").forEach((btn) => {
@@ -175,16 +544,43 @@ document.querySelectorAll<HTMLButtonElement>(".view-btn").forEach((btn) => {
   });
 });
 
+const isTabId = (v: string | undefined): v is TabId =>
+  v === "actions" ||
+  v === "bonusActions" ||
+  v === "reactions" ||
+  v === "features" ||
+  v === "spells";
+
+document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const id = tab.dataset.tab;
+    if (isTabId(id)) {
+      activeTab = id;
+      renderTabPanel(getActive());
+    }
+  });
+});
+
+// End Turn only does something on your turn. The actual turn change
+// is up to whatever sets window.combat.onEndTurn (server, combat engine, etc).
+getEl<HTMLButtonElement>("turnBtn").addEventListener("click", () => {
+  if (!isMyTurn() || state.activeId === null) return;
+  window.combat.onEndTurn?.(state.activeId);
+});
+
 render();
 
 // Some stuff that might be used later (don't know until DB and such get added)
 // Lets other code do: window.combat.update({ round: 1 })
-interface CombatApi {
+export interface CombatApi {
   state: CombatState;
   render: () => void;
-  update: (changes: Partial<CombatState>) => void;
+  update: (changes: StateInput) => void;
   addLog: (...lines: string[]) => void;
   getView: () => View | null;
+  onEndTurn: ((combatantId: string) => void) | null;
+  onViewChange: ((view: View) => void) | null;  // lets the server know which view this is
+  connection: ConnectionStatus;                 // "off" until a server address is given
 }
 
 declare global {
@@ -197,7 +593,9 @@ window.combat = {
   state,
   render,
   update(changes) {
-    Object.assign(state, changes);
+    const { combatants, ...rest } = changes;
+    Object.assign(state, rest);
+    if (combatants) state.combatants = combatants.map(makeCombatant);
     render();
   },
   addLog(...lines) {
@@ -205,4 +603,17 @@ window.combat = {
     renderLog();
   },
   getView: () => currentView, // also keeps currentView "used" for the compiler
+  onEndTurn: null,
+  onViewChange: null,
+  connection: "off",
 };
+
+// ***** Gave the code to claude and had it create a demo of the screens would look like, so I can adjust everything easier 
+// Dev only: open quickCombat.html?demo to load sample data (see quickCombatDemo.ts).
+// import.meta.env.DEV is false in a production build, so this is left out of it.
+if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("demo")) {
+  void import("./quickCombatDemo.ts");
+} else {
+  // Live mode: does nothing unless a server address is set (see combatSocket.ts)
+  connectCombat(window.combat);
+}
