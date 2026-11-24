@@ -228,3 +228,25 @@ export async function runDmApproval(
 
 
 
+
+
+// Indexed override addresses one roll in a Quick Combat preview
+export interface AttackEdit {
+  attackIndex: number;
+  naturalRoll?: number | undefined;
+  damage?: number | undefined;
+}
+
+// Validates every edit before the engine rolls new damage or applies any result
+export function validAttackEdits(edits: readonly AttackEdit[], attackCount: number): boolean {
+  if (edits.length === 0) return false;
+  const seen = new Set<number>();
+  for (const { attackIndex, naturalRoll, damage } of edits) {
+    if (!Number.isInteger(attackIndex) || attackIndex < 0 || attackIndex >= attackCount
+      || seen.has(attackIndex) || (naturalRoll === undefined && damage === undefined)
+      || (naturalRoll !== undefined && (!Number.isInteger(naturalRoll) || naturalRoll < 1 || naturalRoll > 20))
+      || (damage !== undefined && (!Number.isSafeInteger(damage) || damage < 0))) return false;
+    seen.add(attackIndex);
+  }
+  return true;
+}

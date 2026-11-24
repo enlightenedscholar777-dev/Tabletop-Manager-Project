@@ -2,7 +2,7 @@
 // The API owns combat state. This adapter fetches the initial snapshot, listens
 // for server-sent updates, and posts player actions back to the API.
 
-import type { CombatApi, StateInput, View } from "./quickCombat.ts";
+import type { CombatApi, DmDecision, DmMode, PendingAction, StateInput, View } from "./quickCombat.ts";
 
 export type ConnectionStatus = "off" | "connecting" | "live" | "offline";
 
@@ -27,10 +27,31 @@ interface ApiCombatant {
   }>;
 }
 
+// A request the API paused for the DM
+type ApiPending =
+  | {
+      id: string;
+      type: "attack";
+      actorId: string;
+      request: { action: { name: string } };
+      attacks: Array<{
+        targetId: string;
+        targetArmorClass: number;
+        naturalRoll: number;
+        totalRoll: number;
+        hit: boolean;
+        critical: boolean;
+        damage: number;
+      }>;
+    }
+  | { id: string; type: "end-turn"; actorId: string };
+
 interface ApiState {
   result: "won" | "lost" | null;
   round: number;
   activeCombatantId: string | null;
+  dmMode?: DmMode;
+  pendingAction?: ApiPending | null;
   combatants: ApiCombatant[];
   log?: string[];
 }
@@ -45,6 +66,28 @@ function viewerId(): string | null {
   return new URLSearchParams(window.location.search).get("playerId");
 }
 
+function toPending(p: ApiPending | null | undefined): PendingAction | null {
+  if (!p) return null;
+  if (p.type === "end-turn") {
+    return { id: p.id, type: "end-turn", actorId: p.actorId, actionName: "", attacks: [] };
+  }
+  return {
+    id: p.id,
+    type: "attack",
+    actorId: p.actorId,
+    actionName: p.request.action.name,
+    attacks: p.attacks.map((a) => ({
+      targetId: a.targetId,
+      targetAc: a.targetArmorClass,
+      naturalRoll: a.naturalRoll,
+      totalRoll: a.totalRoll,
+      hit: a.hit,
+      critical: a.critical,
+      damage: a.damage,
+    })),
+  };
+}
+
 function toStateInput(apiState: ApiState): StateInput {
   return {
     result: apiState.result,
@@ -52,6 +95,8 @@ function toStateInput(apiState: ApiState): StateInput {
     activeId: apiState.activeCombatantId,
     viewerId: viewerId(),
     log: apiState.log ?? [],
+    dmMode: apiState.dmMode,
+    pending: toPending(apiState.pendingAction),
     combatants: apiState.combatants.map((c) => ({
       id: c.id,
       name: c.name,
@@ -119,6 +164,27 @@ export function connectCombat(api: CombatApi): boolean {
       body: JSON.stringify({ actorId: combatantId }),
     }).then(applyCommandResponse)
       .catch((error: unknown) => console.warn("[combat] end turn failed", error));
+  };
+
+  // The DM picks a mode then the API decides so the highlighted button only changes once the server has accepted it.
+  api.onDmModeChange = (mode) => {
+    void fetch(`${base}/api/combat/dm-mode`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    }).then(applyCommandResponse)
+      .catch((error: unknown) => console.warn("[combat] DM mode change failed", error));
+  };
+
+  // The DM's decision on a paused attack, the API applies it and sends the new state back
+  api.onDecision = async (decision: DmDecision) => {
+    const actionId = api.state.pending?.id;
+    if (!actionId) return;
+    await applyCommandResponse(await fetch(`${base}/api/combat/decision`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actionId, ...decision }),
+    }));
   };
 
   api.onAttack = (combatantId, actionIndex, targetIds) => {

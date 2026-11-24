@@ -1,6 +1,9 @@
 import type { Mob } from "./parser/mob.js";
 import { randomUUID } from "node:crypto";
 import { parseDecision } from "./dmApproval.js";
+// Use the original armor-class check and add edits and DM mode review
+import { isHit, validAttackEdits, type AttackEdit } from "./dmApproval.js";
+import { needsAttackReview, type DmMode } from "./dmDecisionMode.js";
 import { rollDice, type DiceRoller } from "./dice.js";
 
 export interface CombatAction {
@@ -59,6 +62,7 @@ export class CombatSim {
     readonly byId: ReadonlyMap<string, Mob>;
     private turnIndex = 0;
     private round = 1;
+    private dmMode: DmMode | undefined;
     private pendingAction: PendingAction | null = null;
     private readonly ammo = new Map<string, number>();
     private readonly log: string[] = [];
@@ -115,7 +119,9 @@ export class CombatSim {
             result,
             round: this.round,
             activeCombatantId: result === null ? this.order[this.turnIndex]!.instanceId : null,
-            pendingAction: this.pendingAction ? { ...this.pendingAction } : null,
+            // Show the active mode and isolate preview data
+            dmMode: this.getDmMode(),
+            pendingAction: structuredClone(this.pendingAction),
             log: [...this.log],
             combatants: this.order.map(mob => ({
                 actions: (() => {
@@ -204,13 +210,40 @@ export class CombatSim {
         });
 
         this.pendingAction = {
-            id: randomUUID(), type: "attack", actorId, request, attacks,
+            // Keeps the pending request independent of subsequent caller edits
+            id: randomUUID(), type: "attack", actorId, request: structuredClone(request), attacks,
         };
 
-        if (this.autoApprove) {
+        // Applies immediately only when the current mode does not require review (Hands-Off or Balanced)
+        if (!this.needsReview(this.pendingAction)) {
             return this.decide(this.pendingAction.id, { type: "approve" });
         }
-        return { action: { ...this.pendingAction }, state: this.getState() };
+        // Returns a preview so callers cannot edit saved rolls
+        return { action: structuredClone(this.pendingAction), state: this.getState() };
+    }
+
+    // Keeps the existing constructor behavior until a DM selects a mode
+    getDmMode(): DmMode {
+        return this.dmMode ?? (this.autoApprove ? "hands-off" : "pedantic");
+    }
+
+    // Explicit DM modes (Pedantic/Balanced) review attacks
+    private needsReview(pending: PendingAction): boolean {
+        if (pending.type === "end-turn") return this.dmMode === undefined && !this.autoApprove;
+        return needsAttackReview(this.getDmMode(), pending.attacks, id => {
+            const target = this.byId.get(id)!;
+            return { current: target.currentHp, max: target.prototype.maxHp };
+        });
+    }
+
+    // Reevaluate the same preview on a mode change without rolling again
+    setDmMode(mode: DmMode) {
+        this.dmMode = mode;
+        const pending = this.pendingAction;
+        if (pending && !this.needsReview(pending)) {
+            return this.decide(pending.id, { type: "approve" }).state;
+        }
+        return this.getState();
     }
 
     private rollDamage(expression: string, critical: boolean): number {
@@ -225,18 +258,22 @@ export class CombatSim {
     endTurn(actorId: string) {
         this.requireTurn(actorId);
         this.pendingAction = { id: randomUUID(), type: "end-turn", actorId };
-        if (this.autoApprove) {
+        // Explicit attack-review modes end turns automatically
+        if (!this.needsReview(this.pendingAction)) {
             return this.decide(this.pendingAction.id, { type: "approve" });
         }
         return this.getState();
     }
 
-    decide(actionId: string, rawDecision: unknown) {
-        const pending = this.pendingAction;
+    // Edits share the existing decision path and pending-action ID check
+    decide(actionId: string, rawDecision: unknown, edits?: readonly AttackEdit[]) {
+        const savedAction = this.pendingAction;
+        const pending = structuredClone(savedAction);
         if (!pending || pending.id !== actionId) {
             throw new CombatError("No pending action matches that ID.", 409);
         }
-        const decision = parseDecision(rawDecision);
+
+        const decision = edits === undefined ? parseDecision(rawDecision) : { type: "override" as const };
         if (!decision) throw new CombatError("Invalid DM decision.", 400);
         if (decision.type === "override" && pending.type !== "attack") {
             throw new CombatError("Only attacks can be overridden.", 400);
@@ -247,16 +284,30 @@ export class CombatSim {
         }
 
         const fighter = this.byId.get(pending.actorId)!;
-        let action = { ...pending };
+        const action = { ...pending };
         if (pending.type === "attack") {
             if (decision.type === "override") {
-                throw new CombatError("Attack overrides for multi-attack previews are not implemented yet.", 400);
+
+                if (edits !== undefined) {
+                    this.applyAttackEdits(pending, edits);
+                } else if (pending.attacks.length !== 1 || !("roll" in decision)) {
+                    throw new CombatError("Attack overrides for multi-attack previews are not implemented yet.", 400);
+                } else {
+                    // Override compares a new roll directly to armor class
+                    const attack = pending.attacks[0]!;
+                    attack.totalRoll = decision.roll;
+                    attack.hit = isHit(decision.roll, attack.targetArmorClass);
+                    attack.critical = false;
+                    attack.damage = attack.hit ? decision.damage : 0;
+                }
             }
             for (const attack of pending.attacks) {
                 const target = this.byId.get(attack.targetId)!;
                 const actorName = fighter.prototype.name;
                 const targetName = target.prototype.name;
-                const rollText = attack.critical
+                const rollText = decision.type === "override" && edits === undefined
+                    ? String(attack.totalRoll)
+                    : attack.critical
                     ? `${attack.naturalRoll} (critical)`
                     : `${attack.naturalRoll} + ${pending.request.action.attackBonus} = ${attack.totalRoll}`;
                 this.log.push(`${actorName} attacks ${targetName} with ${pending.request.action.name}`);
@@ -285,6 +336,29 @@ export class CombatSim {
         this.pendingAction = null;
         if (fighter.remainingActions === 0) this.advanceTurn();
         return { decision: decision.type, action, state: this.getState() };
+    }
+
+    // Changes only the selected rolls and recalculates each hit in the preview
+    private applyAttackEdits(
+        pending: Extract<PendingAction, { type: "attack" }>,
+        edits: readonly AttackEdit[],
+    ): void {
+        if (!validAttackEdits(edits, pending.attacks.length)) {
+            throw new CombatError("Invalid or duplicate attack edit.", 400);
+        }
+        const { attackBonus, damageRoll } = pending.request.action;
+        for (const { attackIndex, naturalRoll, damage } of edits) {
+            const attack = pending.attacks[attackIndex]!;
+            const roll = naturalRoll ?? attack.naturalRoll;
+            const totalRoll = roll + attackBonus;
+            const critical = roll === 20;
+            const hit = critical || (roll !== 1 && isHit(totalRoll, attack.targetArmorClass));
+            // Keeps saved damage if the hit is still the same kind, unless the DM changes the damage
+            const finalDamage = !hit ? 0 : damage ?? (
+                attack.hit && attack.critical === critical ? attack.damage : this.rollDamage(damageRoll, critical)
+            );
+            Object.assign(attack, { naturalRoll: roll, totalRoll, critical, hit, damage: finalDamage });
+        }
     }
 
     // CLI adapter: scripted actions and DM decisions still come from the callback.
