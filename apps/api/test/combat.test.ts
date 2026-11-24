@@ -9,6 +9,7 @@ import { CombatSim } from "../src/combat.js";
 import { Mob } from "../src/parser/mob.js";
 import type { MobPrototype } from "../src/parser/stats.js";
 import { loadYamlEncounter, runYamlCombat } from "../src/yamlCombat.js";
+import { loadQuickCombat, startQuickCombat } from "../src/quickCombatInitializer.js";
 
 // Explicit test-only roller: constants retain their value; dice always use
 // their highest face, so results depend only on the input expression.
@@ -36,8 +37,8 @@ function sampleCombat() {
     ]);
 }
 
-async function withApi(run: (url: string) => Promise<void>) {
-    const server = createApp(sampleCombat()).listen(0, "127.0.0.1");
+async function withApi(run: (url: string) => Promise<void>, app = createApp(sampleCombat())) {
+    const server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
     const address = server.address();
     assert.ok(address && typeof address !== "string");
@@ -50,6 +51,43 @@ async function withApi(run: (url: string) => Promise<void>) {
         });
     }
 }
+
+test("Quick Combat restarts with YAML enemies and the same player HP", async () => {
+    const lineup = await loadQuickCombat(resolve(__dirname, "../statblocks"), staticRoll);
+    const combat = new CombatSim(lineup, "good", "bad");
+    const app = createApp(combat, previous => new CombatSim(
+        startQuickCombat(lineup, previous.byId, staticRoll), "good", "bad",
+    ));
+
+    await withApi(async url => {
+        const restart = () => post(`${url}/restart`, {});
+        assert.equal((await restart()).status, 409);
+        const firstPlayer = combat.byId.get("p1")!;
+        firstPlayer.currentHp--;
+        combat.byId.get("p2")!.currentHp = 0;
+        for (const fighter of lineup.filter(fighter => fighter.team === "bad")) {
+            fighter.currentHp = 0;
+        }
+
+        const response = await restart();
+        assert.equal(response.status, 200);
+        const { state } = await response.json() as { state: ReturnType<CombatSim["getState"]> };
+        assert.equal(state.status, "active");
+        assert.equal(state.round, 1);
+        assert.equal(state.activeCombatantId, "p1");
+        assert.equal(state.combatants.find(fighter => fighter.id === "p1")?.hp, firstPlayer.currentHp);
+        assert.equal(state.combatants.find(fighter => fighter.id === "p2")?.hp, 0);
+        assert.deepEqual(
+            state.combatants.find(fighter => fighter.id === "p1")?.abilities,
+            firstPlayer.prototype.abilities,
+        );
+        const enemies = state.combatants.filter(fighter => fighter.team === "bad");
+        assert.equal(enemies.length, 3);
+        assert.ok(enemies.every(fighter => fighter.hp === fighter.maxHp && fighter.hp > 0));
+        assert.deepEqual(await (await fetch(url)).json(), state);
+        assert.equal((await restart()).status, 409);
+    }, app);
+});
 
 async function post(url: string, body: unknown) {
     return fetch(url, {

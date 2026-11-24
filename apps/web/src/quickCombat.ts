@@ -2,6 +2,38 @@ import { connectCombat, type ConnectionStatus } from "./combatSocket.ts";
 
 // Types
 export type View = "dm" | "player";
+export type DmMode = "hands-off" | "balanced" | "pedantic";
+const DM_MODES: readonly DmMode[] = ["hands-off", "balanced", "pedantic"];
+const isDmMode = (v: unknown): v is DmMode => DM_MODES.some((m) => m === v);
+// An attack the API has paused for the DM (Balanced / Pedantic modes)
+export interface PendingAttack {
+  targetId: string;
+  targetAc: number;
+  naturalRoll: number;
+  totalRoll: number;
+  hit: boolean;
+  critical: boolean;
+  damage: number;
+}
+
+export interface PendingAction {
+  id: string;
+  type: "attack" | "end-turn";
+  actorId: string;
+  actionName: string;           // empty for end-turn
+  attacks: PendingAttack[];     // empty for end-turn
+}
+
+// What the DM can do with a paused attack
+export interface AttackEdit {
+  attackIndex: number;
+  naturalRoll?: number;
+  damage?: number;
+}
+export type DmDecision =
+  | { type: "approve" }
+  | { type: "undo" }
+  | { type: "override"; edits: AttackEdit[] };
 type TabId = "actions" | "bonusActions" | "reactions" | "features" | "spells";
 type ActionCategory = "actions" | "bonusActions" | "reactions";
 type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha";
@@ -12,7 +44,7 @@ interface Resources {
   reactions: number | null;
 }
 
-// Mod is optional, if only the score is known, the mod is worked out from it
+// Mod is optional, if only the score is known, the mod is worked out from it`
 interface Ability {
   score?: number | null;
   mod?: number | null;
@@ -78,12 +110,15 @@ interface Combatant {
 }
 
 interface CombatState {
+  result: "won" | "lost" | null;
   round: number | null;
   activeId: string | null;        // id of the combatant whose turn it is
   viewerId: string | null;        // id of the combatant this screen's player controls
   combatants: Combatant[];
   log: string[];
   legendaryNote: string | null;
+  dmMode: DmMode;
+  pending: PendingAction | null;  // attack waiting for a DM decision
 }
 
 // What update() accepts. Only id and name are required, everything else gets
@@ -121,16 +156,20 @@ export type StateInput = Partial<Omit<CombatState, "combatants">> & {
 
 // Shared state, both views read from this
 const state: CombatState = {
+  result: null,
   round: null,
   activeId: null,
   viewerId: null,
   combatants: [],
   log: [],
   legendaryNote: null,
+  dmMode: "hands-off",
+  pending: null,
 };
 
 let currentView: View | null = null;
 let activeTab: TabId = "actions";
+let restarting = false;
 
 // Some helper functions
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -298,6 +337,144 @@ function renderTracker(): void {
   });
 }
 
+// DM mode buttons (DM view only)
+function renderDmModes(): void {
+  const box = getEl("dmModes");
+  box.hidden = currentView !== "dm";
+
+  box.querySelectorAll<HTMLButtonElement>(".mode-btn").forEach((btn) => {
+    const on = btn.dataset.mode === state.dmMode;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+}
+
+// Pending attack panel (DM view only) when the DM mode is Balanced or Pedantic the
+// API can pause an attack and the DM can then approve it, undo it, or overrides rolls.
+interface PendingInputs {
+  roll: HTMLInputElement;
+  damage: HTMLInputElement;
+  attack: PendingAttack;
+}
+let pendingInputs: PendingInputs[] = [];
+let lastPendingKey = "";
+let deciding = false;
+
+const nameOf = (id: string): string =>
+  state.combatants.find((c) => c.id === id)?.name ?? id;
+
+function numberInput(value: number, min: number, max?: number): HTMLInputElement {
+  const input = el("input", "pending-input");
+  input.type = "number";
+  input.min = String(min);
+  if (max !== undefined) input.max = String(max);
+  input.step = "1";
+  input.value = String(value);
+  return input;
+}
+
+function renderPending(): void {
+  const panel = getEl("pendingPanel");
+  const pending = currentView === "dm" ? state.pending : null;
+  panel.hidden = pending === null;
+
+  // Only rebuild when the paused attack itself changes, so typing into the
+  // boxes isn't wiped every time something else (like the log) updates.
+  const key = pending ? JSON.stringify(pending) : "";
+  if (key === lastPendingKey) return;
+  lastPendingKey = key;
+
+  const rows = getEl("pendingRows");
+  rows.replaceChildren();
+  pendingInputs = [];
+  if (!pending) return;
+
+  const actor = nameOf(pending.actorId);
+  getEl("pendingTitle").textContent =
+    pending.type === "attack"
+      ? `${actor} uses ${pending.actionName}: waiting for your decision`
+      : `${actor} wants to end their turn`;
+
+  const canEdit = pending.type === "attack";
+  getEl<HTMLButtonElement>("decideOverride").hidden = !canEdit;
+
+  pending.attacks.forEach((a) => {
+    const row = el("div", "pending-row");
+    const roll = numberInput(a.naturalRoll, 1, 20);
+    const damage = numberInput(a.damage, 0);
+    const outcome = a.critical ? "Critical hit" : a.hit ? "Hit" : "Miss";
+
+    row.append(
+      el("span", "pending-target", `${nameOf(a.targetId)} (AC ${a.targetAc})`),
+      el("label", "pending-field", "Roll"),
+      roll,
+      el("span", "pending-total", `total ${a.totalRoll}`),
+      el("span", `pending-outcome ${a.hit ? "hit" : "miss"}`, outcome),
+      el("label", "pending-field", "Damage"),
+      damage
+    );
+    rows.append(row);
+    pendingInputs.push({ roll, damage, attack: a });
+  });
+}
+
+async function decide(decision: DmDecision): Promise<void> {
+  if (deciding || !window.combat.onDecision) return;
+  deciding = true;
+  document.querySelectorAll<HTMLButtonElement>(".decide-btn").forEach((b) => (b.disabled = true));
+  try {
+    await window.combat.onDecision(decision);
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : "The decision could not be sent.");
+  } finally {
+    deciding = false;
+    document.querySelectorAll<HTMLButtonElement>(".decide-btn").forEach((b) => (b.disabled = false));
+  }
+}
+
+// Only the rolls and damage the DM actually changed are sent
+function collectEdits(): AttackEdit[] | null {
+  const edits: AttackEdit[] = [];
+
+  for (let i = 0; i < pendingInputs.length; i++) {
+    const row = pendingInputs[i];
+    if (!row) continue;
+    const roll = Number(row.roll.value);
+    const damage = Number(row.damage.value);
+
+    if (!Number.isInteger(roll) || roll < 1 || roll > 20) {
+      window.alert("A natural roll must be a whole number from 1 to 20.");
+      return null;
+    }
+    if (!Number.isInteger(damage) || damage < 0) {
+      window.alert("Damage must be a whole number, 0 or more.");
+      return null;
+    }
+
+    const edit: AttackEdit = { attackIndex: i };
+    if (roll !== row.attack.naturalRoll) edit.naturalRoll = roll;
+    if (damage !== row.attack.damage) edit.damage = damage;
+    if (edit.naturalRoll !== undefined || edit.damage !== undefined) edits.push(edit);
+  }
+
+  if (edits.length === 0) {
+    window.alert("Change a roll or damage first, or use Approve to keep the saved result.");
+    return null;
+  }
+  return edits;
+}
+
+getEl<HTMLButtonElement>("decideApprove").addEventListener("click", () => {
+  void decide({ type: "approve" });
+});
+getEl<HTMLButtonElement>("decideUndo").addEventListener("click", () => {
+  void decide({ type: "undo" });
+});
+getEl<HTMLButtonElement>("decideOverride").addEventListener("click", () => {
+  const edits = collectEdits();
+  if (edits) void decide({ type: "override", edits });
+});
+
 // Event log (right side of the screen)
 function renderLog(): void {
   const rows = getEl("logRows");
@@ -430,7 +607,7 @@ function actionTable(entries: ActionEntry[], category: ActionCategory): HTMLElem
     const useButton = el("button", "use-action", "Use");
     const active = getActive();
     const remaining = active?.resources[category] ?? null;
-    useButton.disabled = !isMyTurn() || remaining === null || remaining <= 0;
+    useButton.disabled = !isMyTurn() || state.pending !== null || remaining === null || remaining <= 0;
     useButton.title = useButton.disabled
       ? remaining === 0
         ? "No uses remaining"
@@ -583,10 +760,22 @@ function renderTurnButton(): void {
   const btn = getEl<HTMLButtonElement>("turnBtn");
   const mine = isMyTurn();
 
-  btn.textContent = mine ? "End Turn" : "Not your turn";
-  btn.disabled = !mine;
-  btn.classList.toggle("go", mine);
-  btn.classList.toggle("wait", !mine);
+  const canRestart = state.result === "won" && currentView === "dm" && window.combat?.onRestart;
+  if (canRestart) {
+    btn.textContent = restarting ? "Starting combat…" : "Start next combat";
+    btn.disabled = restarting || window.combat.connection !== "live";
+  } else if (state.result) {
+    btn.textContent = state.result === "won" ? "Combat won" : "Combat lost";
+    btn.disabled = true;
+  } else if (state.pending) {
+    btn.textContent = "Waiting for DM";
+    btn.disabled = true;
+  } else {
+    btn.textContent = mine ? "End Turn" : "Not your turn";
+    btn.disabled = !mine;
+  }
+  btn.classList.toggle("go", !btn.disabled);
+  btn.classList.toggle("wait", btn.disabled);
 }
 
 // Refreshes everything from state
@@ -595,6 +784,8 @@ function render(): void {
   renderLog();
   renderCenter();
   renderTurnButton();
+  renderDmModes();
+  renderPending();
 }
 
 // Switching views
@@ -636,9 +827,35 @@ document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
   });
 });
 
+// Clicking a mode. With a server connected (onDmModeChange is set) the server
+// decides and sends the new mode back. With no server it's changed right here
+// (and shared with the other tabs).
+document.querySelectorAll<HTMLButtonElement>(".mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const mode = btn.dataset.mode;
+    if (currentView !== "dm" || !isDmMode(mode)) return;
+
+    if (window.combat.onDmModeChange) window.combat.onDmModeChange(mode);
+    else window.combat.update({ dmMode: mode });
+  });
+});
+
 // End Turn only does something on your turn. The actual turn change
 // is up to whatever sets window.combat.onEndTurn (server, combat engine, etc).
-getEl<HTMLButtonElement>("turnBtn").addEventListener("click", () => {
+getEl<HTMLButtonElement>("turnBtn").addEventListener("click", async () => {
+  if (state.result === "won" && currentView === "dm" && window.combat.onRestart) {
+    restarting = true;
+    renderTurnButton();
+    try {
+      await window.combat.onRestart();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not start the next combat.");
+    } finally {
+      restarting = false;
+      renderTurnButton();
+    }
+    return;
+  }
   if (!isMyTurn() || state.activeId === null) return;
   window.combat.onEndTurn?.(state.activeId);
 });
@@ -656,6 +873,9 @@ export interface CombatApi {
   onAttack: ((combatantId: string, actionIndex: number, targetIds: string[]) => void) | null;
   getView: () => View | null;
   onEndTurn: ((combatantId: string) => void) | null;
+  onRestart: (() => Promise<void>) | null;
+  onDmModeChange: ((mode: DmMode) => void) | null;  // set when a server decides the mode
+  onDecision: ((decision: DmDecision) => Promise<void>) | null;  // approve, undo, override a paused attack
   onViewChange: ((view: View) => void) | null;  // lets the server know which view this is
   connection: ConnectionStatus;                 // "off" until a server address is given
 }
@@ -671,6 +891,7 @@ window.combat = {
   render,
   update(changes) {
     const { combatants, ...rest } = changes;
+    if (rest.dmMode !== undefined && !isDmMode(rest.dmMode)) delete rest.dmMode; // ignore bad values
     Object.assign(state, rest);
     if (combatants) state.combatants = combatants.map(makeCombatant);
     render();
@@ -685,16 +906,12 @@ window.combat = {
   onAttack: null,
   getView: () => currentView, // also keeps currentView "used" for the compiler
   onEndTurn: null,
+  onRestart: null,
+  onDmModeChange: null,
+  onDecision: null,
   onViewChange: null,
   connection: "off",
 };
 
-// ***** Gave the code to claude and had it create a demo of the screens would look like, so I can adjust everything easier 
-// Dev only: open quickCombat.html?demo to load sample data (see quickCombatDemo.ts).
-// import.meta.env.DEV is false in a production build, so this is left out of it.
-if (import.meta.env.DEV && new URLSearchParams(window.location.search).has("demo")) {
-  void import("./quickCombatDemo.ts");
-} else {
-  // Live mode: does nothing unless a server address is set (see combatSocket.ts)
-  connectCombat(window.combat);
-}
+// Connects to the combat API (address comes from combatSocket.ts)
+connectCombat(window.combat);

@@ -2,6 +2,8 @@ import express from "express";
 import type { ErrorRequestHandler, Response } from "express";
 import { z } from "zod";
 import { CombatError, CombatSim } from "./combat.js";
+// Validate current DM mode with the same list the combat engine uses
+import { DM_MODES } from "./dmDecisionMode.js";
 
 const endTurnSchema = z.strictObject({
     actorId: z.string().min(1),
@@ -32,14 +34,22 @@ const decisionSchema = z.discriminatedUnion("type", [
     z.strictObject({ actionId: z.string().min(1), type: z.literal("undo") }),
     z.strictObject({
         actionId: z.string().min(1), type: z.literal("override"),
-        roll: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-        damage: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    }),
+        // Accept either the existing roll/damage or indexed preview edits
+        roll: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+        damage: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+        edits: z.array(z.strictObject({
+            attackIndex: z.number().int().nonnegative(),
+            naturalRoll: z.number().int().min(1).max(20).optional(),
+            damage: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+        })).min(1).optional(),
+    }).refine(({ roll, damage, edits }) => edits === undefined
+        ? roll !== undefined && damage !== undefined
+        : roll === undefined && damage === undefined),
 ]);
 
 // Basic rest API for the combat sim, checks input against schemas via Zod
 // I look at nested Typescript and my eyes just glaze over to be honest.
-export function createApp(combat: CombatSim) {
+export function createApp(combat: CombatSim, nextEncounter?: (previous: CombatSim) => CombatSim) {
     const app = express();
     const subscribers = new Set<Response>();
     const event = () => `event: combat.updated\ndata: ${JSON.stringify(combat.getState())}\n\n`;
@@ -65,6 +75,21 @@ export function createApp(combat: CombatSim) {
     app.get("/api/combat", (_req, res) => {
         res.set("Cache-Control", "no-store").json(combat.getState());
     });
+
+    if (nextEncounter) {
+        app.post("/api/combat/restart", (_req, res) => {
+            const finished = combat.getState();
+            if (finished.status !== "finished") {
+                throw new CombatError("Finish the current combat before starting another.", 409);
+            }
+            if (finished.result === "lost") {
+                throw new CombatError("A new combat requires at least one surviving player.", 409);
+            }
+            combat = nextEncounter(combat);
+            broadcast();
+            res.json({ state: combat.getState() });
+        });
+    }
 
     // EVENT STREAMING!!!! FOR REACT!!!!!!!! I THINK REACT WANTS THIS AT LEAST?
     app.get("/api/combat/events", (_req, res) => {
@@ -116,13 +141,27 @@ export function createApp(combat: CombatSim) {
         res.json(result);
     });
 
+    // Change the DM mode through the API until the DM controls are ready.
+    app.post("/api/combat/dm-mode", (req, res) => {
+        const parsed = z.strictObject({ mode: z.enum(DM_MODES) }).safeParse(req.body);
+        if (!parsed.success) {
+            res.status(400).json({ error: "Choose hands-off, balanced, or pedantic." });
+            return;
+        }
+        const state = combat.setDmMode(parsed.data.mode);
+        broadcast();
+        res.json({ state });
+    });
+
     app.post("/api/combat/decision", (req, res) => {
         const parsed = decisionSchema.safeParse(req.body);
         if (!parsed.success) {
             res.status(400).json({ error: "Expected { actionId, type: 'approve' | 'undo' | 'override', roll?, damage? }." });
             return;
         }
-        const result = combat.decide(parsed.data.actionId, parsed.data);
+        // Forward indexed edits alongside the existing decision
+        const result = combat.decide(parsed.data.actionId, parsed.data,
+            parsed.data.type === "override" ? parsed.data.edits : undefined);
         broadcast();
         res.json(result);
     });
@@ -145,5 +184,3 @@ export function createApp(combat: CombatSim) {
     app.use(handleError);
     return app;
 }
-
-

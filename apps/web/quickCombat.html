@@ -97,8 +97,32 @@
               </div>
             </section>
 
+            <!-- DM view only: an attack the API paused so the DM can decide -->
+            <section class="pending" id="pendingPanel" hidden>
+              <div class="pending-title" id="pendingTitle">—</div>
+              <div class="pending-rows" id="pendingRows"></div>
+              <div class="pending-actions">
+                <button class="decide-btn approve" id="decideApprove"
+                  title="Apply the saved result as it is">Approve</button>
+                <button class="decide-btn override" id="decideOverride"
+                  title="Apply the roll and damage you typed in above">Override</button>
+                <button class="decide-btn undo" id="decideUndo"
+                  title="Cancel without using an action or ammo">Undo</button>
+              </div>
+            </section>
+
             <!-- Turn button  -->
             <div class="turn-bar">
+              <!-- DM view only: how much the DM wants to review attacks -->
+              <div class="dm-modes" id="dmModes" role="group" aria-label="DM mode" hidden>
+                <span class="dm-modes-label">DM Modes:</span>
+                <button class="mode-btn" data-mode="hands-off"
+                  title="Every attack is resolved automatically">Hands-Off</button>
+                <button class="mode-btn" data-mode="balanced"
+                  title="Pauses when an attack would defeat a target or deal 25% or more of its max HP">Balanced</button>
+                <button class="mode-btn" data-mode="pedantic"
+                  title="Pauses for every attack, including misses">Pedantic</button>
+              </div>
               <button class="turn-btn wait" id="turnBtn" disabled>Not your turn</button>
             </div>
           </main>

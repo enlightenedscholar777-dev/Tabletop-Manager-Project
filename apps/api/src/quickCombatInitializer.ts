@@ -52,7 +52,21 @@ export async function loadQuickCombat(
     fighters.push(new Mob(`g${i + 1}`, "bad", enemyPrototype, roll));
   }
 
-  // Initiative is rolled per instance, not copied from the statblock.
   for (const fighter of fighters) fighter.initiative = roll("1d20");
   return fighters;
+}
+
+export function startQuickCombat(
+  lineup: readonly Mob[],
+  previousFighters?: ReadonlyMap<string, Mob>,
+  roll: DiceRoller = rollDice,
+): Mob[] {
+  return lineup.map(({ instanceId, team, prototype }) => {
+    const fighter = new Mob(instanceId, team, prototype, roll);
+    if (team === "good") {
+      fighter.currentHp = previousFighters?.get(instanceId)?.currentHp ?? fighter.currentHp;
+    }
+    fighter.initiative = roll("1d20");
+    return fighter;
+  });
 }
