@@ -328,8 +328,8 @@ button:hover {
   width: 100%;
   height: min(820px, calc(100vh - 170px));
   min-height: 560px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.576);
+  border: 1px solid rgba(255, 255, 255, 0.576);
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   overflow: hidden;
@@ -372,7 +372,7 @@ button:hover {
   min-height: 0;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.576);
   overflow: hidden;
 }
 
@@ -407,7 +407,7 @@ button:hover {
   flex: 1;
   overflow-y: auto;
   padding: 12px 10px 12px 20px;
-  font-size: 1.15em;
+  font-size: 1.25em;
 }
 
 .tracker-row {
@@ -464,8 +464,8 @@ button:hover {
 
 .log-line {
   padding: 10px 14px;
-  font-weight: 500;
-  font-size: 1.15em;
+  font-weight: 400;
+  font-size: 1.05em;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
