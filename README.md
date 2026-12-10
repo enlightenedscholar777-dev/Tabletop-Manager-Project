@@ -23,6 +23,15 @@ What do we do that ninten-don’t?:
 - Game Master 5e: For character sheets it is very hard to update them and done manually. Moreover you cannot keep track of bonus actions and leveling up players is manual and hard to do.
 Action Economy Tracking: During combat scenarios, this product can automate the tedious task of tracking entity actions, to speed up encounters and put less strain on the Game Master.
 
+
+
+
+https://github.com/user-attachments/assets/d11b0543-257e-4b0e-bf2e-35c2eb44c1ea
+
+
+
+
+
 Collaborators:
 - Bryan  - DM Approval
 - Edan - Combat Simulator
