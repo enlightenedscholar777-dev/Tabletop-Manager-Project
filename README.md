@@ -32,9 +32,9 @@ Collaborators:
 
 First CORE item - Combat Manager
 
-## Development
+## Development/How to run it
 
-Use Node.js 22.12 or newer with npm. The repository uses npm workspaces:
+1. Use Node.js 22.12 or newer with npm. The repository uses npm workspaces:
 
 ```text
 apps/
@@ -49,14 +49,14 @@ locks dependencies for both applications. Install dependencies from the root.
 When browser-safe code actually needs to be shared, add a workspace under
 `packages/shared/`; the workspace pattern is already configured for it.
 
-Run these commands from the repository root:
+2. Run these commands from the repository root:
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. The homepage, Quick Combat, character sheet, and
+3. Open the URL printed by Vite. The homepage, Quick Combat, character sheet, and
 campaign screens are served from `apps/web/`.
 
 ```sh
@@ -71,18 +71,18 @@ npm run preview
 
 ### Backend / REST API
 
-Start the Express API in a separate terminal:
+4. Start the Express API in a separate terminal:
 
 ```sh
 npm run dev:api
 ```
 
-The API listens at `http://127.0.0.1:3001` and loads Quick Combat from
+5. The API listens at `http://127.0.0.1:3001` and loads Quick Combat from
 `apps/api/statblocks/`. Run the web app in a second terminal and open Quick
 Combat from the homepage. Use DM view for enemy turns. Open Quick Combat with
 `?playerId=p1` or `?playerId=p2` and select Player view to control that character.
 
-After a victory, select **Start next combat** in DM view. Players keep their
+6. After a victory, select **Start next combat** in DM view. Players keep their
 current HP, including zero HP for downed characters. Enemies start at full HP
 and initiative is rolled again. Player HP carries over while the API process
 stays running.
