@@ -1,0 +1,547 @@
+:root {
+  --bg-dark: #0d0303;
+  --red: #690000;
+  --gold: #d4af37;
+}
+
+/* =-=-=- Background =-=-=- */
+html {
+  min-height: 100%;
+  background: var(--bg-dark);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Inter", system-ui, sans-serif;
+  color: #f5ecec;
+  background-image: url("assets/dark-gray.jpg");
+  background-attachment: fixed;
+}
+
+/* =-=-=- Global buttons =-=-=- */
+button {
+  font-family: inherit;
+  background: linear-gradient(90deg, #000000 0%, #690000 100%);
+  font-weight: bold;
+  font-size: 16px;
+  width: 100%;
+  padding: 12px;
+  border: none;
+  color: white;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+button:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+/* =-=-=- Page title =-=-=- */
+.page-title {
+  text-align: center;
+  padding: 28px 20px 0;
+  margin-bottom: 30px;
+}
+
+.page-title a,
+.page-title a:hover {
+  color: inherit;
+  text-decoration: none; /* title looks identical when it's a link */
+}
+
+.page-title h1 {
+  display: inline-block;
+  margin: 0;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: clamp(2em, 6vw, 3.2em);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 4px;
+  color: white;
+  text-shadow: 0 0 24px rgba(212, 175, 55, 0.35), 0 4px 15px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.page-title h1:hover {
+  transform: scale(1.03);
+}
+
+.subtitle {
+  margin: 10px 0 0;
+  font-weight: 500;
+  font-size: 17px;
+  color: yellow;
+  letter-spacing: 1px;
+}
+
+/* =-=-=- Menu =-=-=- */
+.menu-container {
+  position: absolute;
+  padding: 10px;
+  right: 10px;
+  z-index: 10;
+}
+
+.menu-btn {
+  width: auto; 
+  padding: 12px 16px;
+  font-size: 24px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: linear-gradient(90deg, #000000 0%, #690000 100%);
+  color: #fff;
+  border-radius: 10px;
+}
+
+.menu-btn:hover {
+  transform: scale(1.03);
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: 65px;
+  right: 10px;
+  background: #1a0505;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  border-radius: 10px;
+  min-width: 180px;
+  display: none;
+}
+
+.dropdown-menu.show {
+  display: block;
+}
+
+.dropdown-item {
+  display: block;
+  padding: 12px 16px;
+  font-size: 18px;
+  font-weight: 500;
+  text-decoration: none;
+  color: white;
+  background: transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.dropdown-item:hover {
+  background: rgba(212, 175, 55, 0.15);
+  color: var(--gold);
+}
+
+.dropdown-item:last-child {
+  border-bottom: none;
+}
+
+/* Logout is hidden by default */
+.dropdown-item.logout {
+  display: none;
+}
+
+.dropdown-item.logout.show {
+  display: block;
+}
+
+/* =-=-=- Home page cards  =-=-=-*/
+.card-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: calc(100vh - 220px);
+  padding: 0 20px 40px;
+  box-sizing: border-box;
+}
+
+.card-bar {
+  display: flex;
+  gap: 24px;
+  width: min(1400px, 95vw);
+  height: 340px;
+}
+
+.card {
+  flex: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 20px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 16px;
+  transition: border-color 0.2s;
+}
+
+.card:hover {
+  border-color: rgba(212, 175, 55, 0.6);
+}
+
+.card-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 140px;
+  padding: 20px;
+  font-family: inherit;
+  font-size: 1.5em;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  text-wrap: balance;
+  color: white;
+  background: linear-gradient(135deg, #000000 0%, #690000 100%);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 16px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.card-btn:hover {
+  color: white;
+  background: linear-gradient(135deg, #1a0000 0%, #9b1c1c 100%);
+  border-color: var(--gold);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5), 0 0 18px rgba(212, 175, 55, 0.25);
+  transform: translateY(-4px);
+  box-shadow: none;
+}
+
+.card-btn .icon {
+  font-size: 1.6em;
+  line-height: 1;
+}
+
+/* A button that's alone in its box fills the whole box */
+.card-btn:only-child {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Narrow screens: 2 boxes per row */
+@media (max-width: 900px) {
+  .card-bar {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .card {
+    flex: 1 1 calc(50% - 12px);
+    min-height: 220px;
+  }
+}
+
+/* =-=-=- Character sheet page =-=-=- */
+.card-bar--two {
+  width: min(900px, 95vw);
+  height: 260px;
+}
+
+.upload-status {
+  text-align: center;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.upload-status.error {
+  color: #ff7b7b;
+}
+
+/* Pop-up window (temp for now) */
+.modal {
+  padding: 0;
+  width: min(560px, 90vw);
+  min-height: 320px;
+  background: #1a0505;
+  color: #f5ecec;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+.modal::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.modal-inner {
+  position: relative;
+  padding: 24px;
+  min-height: 272px;
+}
+
+.modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: auto;
+  padding: 6px 12px;
+  font-size: 16px;
+}
+
+/* =-=-=- Quick Combat =-=-=- */
+.qc-layout {
+  position: relative;
+  width: min(1500px, calc(100vw - 480px));  /* was min(1500px, 92vw) */
+  margin: 0 auto;
+  padding-bottom: 40px;
+  box-sizing: border-box;
+}
+
+/* This is to make sure the buttons sit outside the console */
+.qc-side {
+  position: absolute;
+  right: 100%;                
+  top: 50%;
+  transform: translateY(-50%);
+  margin-right: 20px;         
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 190px;
+}
+
+.view-btn {
+  min-height: 90px;
+  font-size: 1.1em;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 14px;
+  line-height: 1.3;
+}
+
+.view-btn.active {
+  border-color: var(--gold);
+  box-shadow: 0 0 18px rgba(212, 175, 55, 0.3);
+}
+
+/* The big console in the middle */
+.console {
+  width: 100%;
+  height: min(820px, calc(100vh - 170px));
+  min-height: 560px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.console-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 800;
+  font-size: 1.3em;
+  letter-spacing: 1px;
+}
+
+.console-body {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 240px 1fr 260px;
+  gap: 16px;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+/* Hides the console automatically until buttons are pressed*/
+.console-body[hidden],
+.console-empty[hidden],
+.view[hidden] {
+  display: none;
+}
+
+/* Side panels (tracker + log) */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.panel-head {
+  padding: 10px;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 1px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.tracker-cols,
+.tracker-row {
+  display: grid;
+  grid-template-columns: 1.6fr 0.8fr 1fr 0.7fr;
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: 0.9em;
+}
+
+.tracker-cols {
+  color: yellow;
+  font-weight: 500;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.tracker-rows,
+.log-rows {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.tracker-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tracker-row.active {
+  background: rgba(212, 175, 55, 0.18);
+  border-left: 3px solid var(--gold);
+}
+
+.log-line {
+  padding: 8px 12px;
+  font-weight: 500;
+  font-size: 0.9em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Center area */
+.center {
+  min-width: 0;
+  min-height: 0;
+}
+
+.view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.banner {
+  padding: 12px;
+  text-align: center;
+  font-size: 1.2em;
+  font-weight: 700;
+  letter-spacing: 1px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+/* Player view */
+.creature-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 14px;
+  min-height: 0;
+}
+
+.creature-card {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+
+.creature-card.empty {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.15);
+  background: transparent;
+}
+
+.creature-name {
+  padding: 8px;
+  text-align: center;
+  font-weight: 700;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.creature-actions {
+  padding: 8px 10px;
+  font-size: 0.9em;
+}
+
+/* DM view */
+.dm-stats {
+  display: flex;
+  gap: 40px;
+  padding: 0 6px;
+  font-size: 1.1em;
+}
+
+.dm-resources {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.resource {
+  padding: 10px;
+  color: rgb(252, 189, 252);
+  font-weight: 500;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 0.95em;
+}
+
+.action-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.action-item {
+  width: 100%;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Applies sizes on smaller screens */
+@media (max-width: 1500px) {
+  .qc-layout {
+    width: 92vw;
+  }
+  .qc-side {
+    position: static;
+    transform: none;
+    flex-direction: row;
+    width: 100%;
+    margin: 0 0 16px;
+  }
+  .view-btn {
+    flex: 1;
+  }
+  .console {
+    height: auto;
+    min-height: 560px;
+  }
+  .console-body {
+    grid-template-columns: 1fr;
+  }
+}
